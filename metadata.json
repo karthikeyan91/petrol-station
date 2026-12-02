@@ -1,0 +1,6 @@
+{
+  "name": "Duskline Mile 44 — Rural Highway Petrol Bunk",
+  "description": "Interactive 3D rural highway petrol bunk game at sunset with volumetric sunbeams, heat shimmer, flickering neon signage, auto/manual refueling, and an enterable Highway Mart store.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

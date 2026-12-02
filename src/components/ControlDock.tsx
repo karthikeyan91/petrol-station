@@ -1,0 +1,680 @@
+import { useState } from 'react';
+import {
+  Camera,
+  ChevronDown,
+  ChevronUp,
+  DoorClosed,
+  DoorOpen,
+  Fuel,
+  HardDrive,
+  Lightbulb,
+  Package,
+  RefreshCw,
+  ShoppingBag,
+  Sparkles,
+  Sun,
+  Truck,
+  UserPlus,
+  Wrench,
+  Zap,
+  Hand,
+} from 'lucide-react';
+import type {
+  AssetLoaderSnapshot,
+  AtmosphereSettings,
+  CameraPresetId,
+  QualityTier,
+  RefuelMode,
+  StationState,
+  ZoneId,
+} from '../sim/types';
+import { ZONE_LIST } from '../sim/zones';
+
+type DockTab = 'upkeep' | 'station' | 'camera' | 'atmosphere' | 'zones';
+
+interface ControlDockProps {
+  station: StationState;
+  atmosphere: AtmosphereSettings;
+  loader: AssetLoaderSnapshot;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
+  onSetRefuelMode: (mode: RefuelMode) => void;
+  onToggleEnterStore: () => void;
+  onRefuelBay: (bayIndex: number) => void;
+  onRefuelPlayer: () => void;
+  onSpawnVehicle: () => void;
+  onCallCustomer: () => void;
+  onOrderTanker: () => void;
+  onRestockAll: () => void;
+  onServicePumps: () => void;
+  onServiceSign: () => void;
+  onCleanForecourt: () => void;
+  onOpenStore: () => void;
+  onTriggerInteract: () => void;
+  onCameraPreset: (preset: CameraPresetId) => void;
+  onAtmosphereChange: (next: AtmosphereSettings) => void;
+  onSwitchZone: (zoneId: ZoneId) => void;
+}
+
+const CAMERA_LABELS: ReadonlyArray<{ id: CameraPresetId; label: string }> = [
+  { id: 'follow', label: 'Attendant Follow' },
+  { id: 'overview', label: 'Overview' },
+  { id: 'pumps', label: 'Pump Island' },
+  { id: 'store', label: 'Inside Store' },
+  { id: 'sign', label: 'Pylon Sign' },
+  { id: 'highway', label: 'Highway Low' },
+];
+
+const QUALITY_TIERS: ReadonlyArray<{ id: QualityTier; label: string }> = [
+  { id: 'auto', label: 'Auto' },
+  { id: 'balanced', label: 'Balanced' },
+  { id: 'high', label: 'High' },
+];
+
+export function ControlDock({
+  station,
+  atmosphere,
+  loader,
+  collapsed,
+  onToggleCollapse,
+  onSetRefuelMode,
+  onToggleEnterStore,
+  onRefuelBay,
+  onRefuelPlayer,
+  onSpawnVehicle,
+  onCallCustomer,
+  onOrderTanker,
+  onRestockAll,
+  onServicePumps,
+  onServiceSign,
+  onCleanForecourt,
+  onOpenStore,
+  onTriggerInteract,
+  onCameraPreset,
+  onAtmosphereChange,
+  onSwitchZone,
+}: ControlDockProps) {
+  const [activeTab, setActiveTab] = useState<DockTab>('upkeep');
+
+  const bay0Vehicle = station.vehicles.find(
+    (v) => v.bayIndex === 0 && (v.phase === 'waiting' || v.phase === 'refueling'),
+  );
+  const bay1Vehicle = station.vehicles.find(
+    (v) => v.bayIndex === 1 && (v.phase === 'waiting' || v.phase === 'refueling'),
+  );
+  const waitingCustomersCount = station.customers.filter(
+    (c) => c.phase === 'waiting' || c.phase === 'entering',
+  ).length;
+  const totalStock = station.storeItems.reduce((sum, item) => sum + item.stock, 0);
+  const totalMaxStock = station.storeItems.reduce((sum, item) => sum + item.maxStock, 0);
+  const stockPct = totalMaxStock > 0 ? Math.round((totalStock / totalMaxStock) * 100) : 100;
+
+  return (
+    <div
+      className="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center pointer-events-none"
+      style={{ width: 'min(960px, 96vw)' }}
+    >
+      {/* Carried item & contextual [E] interact action stacked cleanly above notices */}
+      {station.gamePhase === 'playing' &&
+        (station.player.carriedItemName || station.player.nearbyPrompt) && (
+          <div className="mb-1.5 flex flex-wrap items-center justify-center gap-2 pointer-events-auto">
+            {station.player.carriedItemName && (
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#2d2118] border border-[#c97c34] text-xs font-semibold text-[#ffe0b3] shadow-lg whitespace-nowrap">
+                <Package className="w-3.5 h-3.5 text-[#f0a04b]" />
+                Holding: {station.player.carriedItemName}
+              </div>
+            )}
+            {station.player.nearbyPrompt && (
+              <button
+                type="button"
+                onClick={onTriggerInteract}
+                className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md bg-[#d97730] hover:bg-[#e6843c] text-[#17100b] text-xs font-bold shadow-lg transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <span className="px-1.5 py-0.5 rounded bg-[rgba(20,14,10,0.25)] font-mono-tabular text-[10px]">
+                  E
+                </span>
+                <span>{station.player.nearbyPrompt.label}</span>
+              </button>
+            )}
+          </div>
+        )}
+
+      {/* Non-blocking contextual notice or streaming indicator above dock */}
+      {(loader.isLoading || station.activeNotice) && (
+        <div className="mb-1.5 px-3.5 py-1.5 rounded bg-[rgba(22,17,13,0.92)] border border-[#523b2a] text-xs text-[#f0dec8] flex items-center gap-3 pointer-events-auto">
+          {loader.isLoading ? (
+            <>
+              <span className="font-medium text-[#f5b661] whitespace-nowrap">
+                Streaming: {loader.currentAssetLabel}
+              </span>
+              <div className="w-24 h-1.5 bg-[#33261d] rounded overflow-hidden">
+                <div
+                  className="h-full bg-[#e3863b] transition-transform duration-150 origin-left"
+                  style={{ transform: `scaleX(${Math.max(0.05, loader.progress)})` }}
+                />
+              </div>
+              <span className="font-mono-tabular text-[#bfa58c]">
+                {Math.round(loader.progress * 100)}%
+              </span>
+            </>
+          ) : (
+            <span>{station.activeNotice}</span>
+          )}
+        </div>
+      )}
+
+      {/* Collapse / Expand Handle */}
+      <button
+        type="button"
+        onClick={onToggleCollapse}
+        aria-expanded={!collapsed}
+        className="mb-1 inline-flex items-center gap-1.5 px-3 py-1 rounded-t-md bg-[rgba(24,18,14,0.92)] border border-b-0 border-[#4d3728] text-[11px] font-medium text-[#d4bea7] hover:text-[#fff1de] transition-colors pointer-events-auto cursor-pointer whitespace-nowrap"
+      >
+        {collapsed ? (
+          <>
+            <ChevronUp className="w-3.5 h-3.5" />
+            Show Controls
+          </>
+        ) : (
+          <>
+            <ChevronDown className="w-3.5 h-3.5" />
+            Hide Controls
+          </>
+        )}
+      </button>
+
+      {/* Main Collapsible Bottom Dock */}
+      {!collapsed && (
+        <div className="w-full rounded-lg bg-[rgba(20,15,12,0.94)] border border-[#4e3828] shadow-2xl pointer-events-auto overflow-hidden">
+          {/* Tab bar */}
+          <div className="flex items-center justify-between gap-2 px-3 py-1.5 border-b border-[#33251c] bg-[rgba(28,21,16,0.95)]">
+            <div className="flex items-center gap-1 min-w-0" role="tablist" aria-label="Control sections">
+              {(
+                [
+                  { id: 'upkeep', label: 'Upkeep', icon: Wrench },
+                  { id: 'station', label: 'Pumps & Traffic', icon: Fuel },
+                  { id: 'camera', label: 'Camera', icon: Camera },
+                  { id: 'atmosphere', label: 'Atmosphere', icon: Sun },
+                  { id: 'zones', label: 'Zones & Loader', icon: HardDrive },
+                ] as const
+              ).map((tab) => {
+                const Icon = tab.icon;
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      active
+                        ? 'bg-[#c96a29] text-[#16100c] font-semibold'
+                        : 'text-[#cab39b] hover:bg-[#2c2119] hover:text-[#f6e8d5]'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="hidden lg:flex items-center gap-2 text-[11px] text-[#a68c74] font-mono-tabular whitespace-nowrap shrink-0">
+              <span>P {Math.round(station.petrolReserve)}L</span>
+              <span aria-hidden="true">·</span>
+              <span>D {Math.round(station.dieselReserve)}L</span>
+              <span aria-hidden="true">·</span>
+              <span>Stock {stockPct}%</span>
+              <span aria-hidden="true">·</span>
+              <span className={waitingCustomersCount > 0 ? 'text-[#f5b661] font-semibold' : ''}>
+                Mart {waitingCustomersCount}
+              </span>
+            </div>
+          </div>
+
+          {/* Tab content */}
+          <div className="px-3.5 py-2.5">
+            {activeTab === 'upkeep' && (
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* Fuel Pumps Condition + Service */}
+                  <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#18120e] border border-[#3c2c20]">
+                    <Wrench className="w-3.5 h-3.5 text-[#e69a49] shrink-0" />
+                    <div className="text-xs font-mono-tabular">
+                      <span className="text-[#bfa58c]">Pumps </span>
+                      <span
+                        className={
+                          station.maintenance.pumpHealth < 65
+                            ? 'text-[#f0836a] font-semibold'
+                            : 'text-[#f5e7d5] font-semibold'
+                        }
+                      >
+                        {Math.round(station.maintenance.pumpHealth)}%
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={station.maintenance.pumpHealth >= 99 || station.cash < 12}
+                      onClick={onServicePumps}
+                      aria-label="Service Fuel Pumps"
+                      className={`px-2 py-1 rounded text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                        station.maintenance.pumpHealth < 99 && station.cash >= 12
+                          ? 'bg-[#c96a29] hover:bg-[#da7935] text-[#17110c] cursor-pointer'
+                          : 'bg-[#2a2019] text-[#7a6655] cursor-not-allowed'
+                      }`}
+                    >
+                      Service ($12)
+                    </button>
+                  </div>
+
+                  {/* Sign & Electrical Condition + Ballast Repair */}
+                  <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#18120e] border border-[#3c2c20]">
+                    <Lightbulb className="w-3.5 h-3.5 text-[#f0b44c] shrink-0" />
+                    <div className="text-xs font-mono-tabular">
+                      <span className="text-[#bfa58c]">Sign </span>
+                      <span
+                        className={
+                          station.maintenance.signHealth < 65
+                            ? 'text-[#f0836a] font-semibold'
+                            : 'text-[#f5e7d5] font-semibold'
+                        }
+                      >
+                        {Math.round(station.maintenance.signHealth)}%
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={station.maintenance.signHealth >= 99 || station.cash < 10}
+                      onClick={onServiceSign}
+                      aria-label="Fix Pylon Sign Ballast"
+                      className={`px-2 py-1 rounded text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                        station.maintenance.signHealth < 99 && station.cash >= 10
+                          ? 'bg-[#c96a29] hover:bg-[#da7935] text-[#17110c] cursor-pointer'
+                          : 'bg-[#2a2019] text-[#7a6655] cursor-not-allowed'
+                      }`}
+                    >
+                      Fix Ballast ($10)
+                    </button>
+                  </div>
+
+                  {/* Forecourt Cleanliness + Free Sweep */}
+                  <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#18120e] border border-[#3c2c20]">
+                    <Sparkles className="w-3.5 h-3.5 text-[#88c990] shrink-0" />
+                    <div className="text-xs font-mono-tabular">
+                      <span className="text-[#bfa58c]">Apron </span>
+                      <span
+                        className={
+                          station.maintenance.cleanliness < 65
+                            ? 'text-[#f0836a] font-semibold'
+                            : 'text-[#f5e7d5] font-semibold'
+                        }
+                      >
+                        {Math.round(station.maintenance.cleanliness)}%
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={station.maintenance.cleanliness >= 99}
+                      onClick={onCleanForecourt}
+                      aria-label="Sweep Forecourt"
+                      className={`px-2 py-1 rounded text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                        station.maintenance.cleanliness < 99
+                          ? 'bg-[#4f8c54] hover:bg-[#5ea164] text-[#0f170f] cursor-pointer'
+                          : 'bg-[#2a2019] text-[#7a6655] cursor-not-allowed'
+                      }`}
+                    >
+                      Sweep
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={station.cash < 18}
+                    onClick={onRestockAll}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
+                      station.cash >= 18
+                        ? 'bg-[#281f18] hover:bg-[#382b21] border-[#4a3628] text-[#dfd0be] cursor-pointer'
+                        : 'bg-[#1e1712] border-[#33261d] text-[#665548] cursor-not-allowed'
+                    }`}
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    Restock Shelves ($18)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={station.cash < 45}
+                    onClick={onOrderTanker}
+                    className={`px-2.5 py-1.5 rounded text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
+                      station.cash >= 45
+                        ? 'bg-[#281f18] hover:bg-[#382b21] border-[#4a3628] text-[#dfd0be] cursor-pointer'
+                        : 'bg-[#1e1712] border-[#33261d] text-[#665548] cursor-not-allowed'
+                    }`}
+                  >
+                    Tanker ($45)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onToggleEnterStore}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      station.player.insideStore
+                        ? 'bg-[#3b5d73] hover:bg-[#49718a] text-[#f2f7fa]'
+                        : 'bg-[#c96a29] hover:bg-[#d87735] text-[#17110c]'
+                    }`}
+                  >
+                    {station.player.insideStore ? (
+                      <>
+                        <DoorClosed className="w-3.5 h-3.5" />
+                        Exit Store
+                      </>
+                    ) : (
+                      <>
+                        <DoorOpen className="w-3.5 h-3.5" />
+                        Enter Store
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'station' && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* Auto / Manual Refueling Mode Toggle */}
+                  <div
+                    className="inline-flex items-center rounded bg-[#16100c] border border-[#4a3628] p-0.5"
+                    role="group"
+                    aria-label="Refueling mode"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={station.refuelMode === 'auto'}
+                      onClick={() => onSetRefuelMode('auto')}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                        station.refuelMode === 'auto'
+                          ? 'bg-[#4f8c54] text-[#0f170f]'
+                          : 'text-[#b59c85] hover:text-[#f4e6d4]'
+                      }`}
+                    >
+                      <Zap className="w-3 h-3" />
+                      Auto Refuel
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={station.refuelMode === 'manual'}
+                      onClick={() => onSetRefuelMode('manual')}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                        station.refuelMode === 'manual'
+                          ? 'bg-[#e08236] text-[#17110c]'
+                          : 'text-[#b59c85] hover:text-[#f4e6d4]'
+                      }`}
+                    >
+                      <Hand className="w-3 h-3" />
+                      Manual (+$8)
+                    </button>
+                  </div>
+
+                  {/* Bay 1 action */}
+                  <button
+                    type="button"
+                    disabled={!bay0Vehicle || bay0Vehicle.phase !== 'waiting'}
+                    onClick={() => onRefuelBay(0)}
+                    className={`px-2.5 py-1.5 rounded text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      bay0Vehicle && bay0Vehicle.phase === 'waiting'
+                        ? 'bg-[#e08236] hover:bg-[#ec9044] text-[#17110c] cursor-pointer'
+                        : 'bg-[#2a2019] text-[#8d7662] cursor-not-allowed'
+                    }`}
+                  >
+                    {bay0Vehicle
+                      ? bay0Vehicle.phase === 'refueling'
+                        ? `Bay 1 ${Math.round(bay0Vehicle.fuelDelivered)}/${bay0Vehicle.fuelRequested}L`
+                        : `Refuel Bay 1 (${bay0Vehicle.fuelRequested}L)`
+                      : 'Bay 1 Clear'}
+                  </button>
+
+                  {/* Bay 2 action */}
+                  <button
+                    type="button"
+                    disabled={!bay1Vehicle || bay1Vehicle.phase !== 'waiting'}
+                    onClick={() => onRefuelBay(1)}
+                    className={`px-2.5 py-1.5 rounded text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      bay1Vehicle && bay1Vehicle.phase === 'waiting'
+                        ? 'bg-[#e08236] hover:bg-[#ec9044] text-[#17110c] cursor-pointer'
+                        : 'bg-[#2a2019] text-[#8d7662] cursor-not-allowed'
+                    }`}
+                  >
+                    {bay1Vehicle
+                      ? bay1Vehicle.phase === 'refueling'
+                        ? `Bay 2 ${Math.round(bay1Vehicle.fuelDelivered)}/${bay1Vehicle.fuelRequested}L`
+                        : `Refuel Bay 2 (${bay1Vehicle.fuelRequested}L)`
+                      : 'Bay 2 Clear'}
+                  </button>
+
+                  {/* Player Fuel Top-Up */}
+                  <button
+                    type="button"
+                    onClick={onRefuelPlayer}
+                    className="px-2.5 py-1.5 rounded text-xs font-medium bg-[#2d221b] hover:bg-[#3d2e24] border border-[#523c2c] text-[#f4e6d4] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Fill Player Tank
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={onSpawnVehicle}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded text-xs font-medium bg-[#281f18] hover:bg-[#382b21] border border-[#4a3628] text-[#dfd0be] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Truck className="w-3.5 h-3.5" />
+                    Call Vehicle
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onCallCustomer}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded text-xs font-medium bg-[#281f18] hover:bg-[#382b21] border border-[#4a3628] text-[#dfd0be] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    Customer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onOrderTanker}
+                    className="px-2.5 py-1.5 rounded text-xs font-medium bg-[#281f18] hover:bg-[#382b21] border border-[#4a3628] text-[#dfd0be] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Tanker ($45)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onToggleEnterStore}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      station.player.insideStore
+                        ? 'bg-[#3b5d73] hover:bg-[#49718a] text-[#f2f7fa]'
+                        : 'bg-[#c96a29] hover:bg-[#d87735] text-[#17110c]'
+                    }`}
+                  >
+                    {station.player.insideStore ? (
+                      <>
+                        <DoorClosed className="w-3.5 h-3.5" />
+                        Exit Store
+                      </>
+                    ) : (
+                      <>
+                        <DoorOpen className="w-3.5 h-3.5" />
+                        Enter Store
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onOpenStore}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded text-xs font-medium bg-[#33251b] hover:bg-[#463325] border border-[#614530] text-[#f5e3ce] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <ShoppingBag className="w-3.5 h-3.5 text-[#e68a3e]" />
+                    Stock & Counter
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'camera' && (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  {CAMERA_LABELS.map((cam) => (
+                    <button
+                      key={cam.id}
+                      type="button"
+                      onClick={() => onCameraPreset(cam.id)}
+                      className="px-3 py-1.5 rounded text-xs font-medium bg-[#2a2019] hover:bg-[#3c2d23] border border-[#4d3829] text-[#f0e0ce] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      {cam.label}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-[11px] text-[#9e8670]">
+                  WASD to walk · E to interact · Click shelves, customers, or pumps · Drag to orbit
+                </span>
+              </div>
+            )}
+
+            {activeTab === 'atmosphere' && (
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex flex-wrap items-center gap-5">
+                  <label className="flex items-center gap-2.5 text-xs text-[#decab5]">
+                    <span className="whitespace-nowrap">Sunset Elevation</span>
+                    <input
+                      type="range"
+                      min={0.04}
+                      max={0.32}
+                      step={0.01}
+                      value={atmosphere.sunElevation}
+                      onChange={(e) =>
+                        onAtmosphereChange({
+                          ...atmosphere,
+                          sunElevation: parseFloat(e.target.value),
+                        })
+                      }
+                      className="dusk-slider w-24"
+                    />
+                    <span className="font-mono-tabular text-[11px] text-[#b89f87] w-8">
+                      {Math.round(atmosphere.sunElevation * 100)}°
+                    </span>
+                  </label>
+
+                  <label className="flex items-center gap-2.5 text-xs text-[#decab5]">
+                    <span className="whitespace-nowrap">Volumetric Fog</span>
+                    <input
+                      type="range"
+                      min={0.35}
+                      max={1.55}
+                      step={0.05}
+                      value={atmosphere.fogIntensity}
+                      onChange={(e) =>
+                        onAtmosphereChange({
+                          ...atmosphere,
+                          fogIntensity: parseFloat(e.target.value),
+                        })
+                      }
+                      className="dusk-slider w-24"
+                    />
+                  </label>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={atmosphere.heatShimmer}
+                    onClick={() =>
+                      onAtmosphereChange({
+                        ...atmosphere,
+                        heatShimmer: !atmosphere.heatShimmer,
+                      })
+                    }
+                    className={`px-3 py-1.5 rounded text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer ${
+                      atmosphere.heatShimmer
+                        ? 'bg-[#c96a29] border-[#e08543] text-[#17110c] font-semibold'
+                        : 'bg-[#261d17] border-[#453326] text-[#bfa891]'
+                    }`}
+                  >
+                    Heat Shimmer
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={atmosphere.signFlicker}
+                    onClick={() =>
+                      onAtmosphereChange({
+                        ...atmosphere,
+                        signFlicker: !atmosphere.signFlicker,
+                      })
+                    }
+                    className={`px-3 py-1.5 rounded text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer ${
+                      atmosphere.signFlicker
+                        ? 'bg-[#c96a29] border-[#e08543] text-[#17110c] font-semibold'
+                        : 'bg-[#261d17] border-[#453326] text-[#bfa891]'
+                    }`}
+                  >
+                    Sign Flicker
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'zones' && (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  {ZONE_LIST.map((zone) => {
+                    const active = station.activeZone === zone.id;
+                    return (
+                      <button
+                        key={zone.id}
+                        type="button"
+                        onClick={() => onSwitchZone(zone.id)}
+                        className={`px-3 py-1.5 rounded text-xs font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          active
+                            ? 'bg-[#c96a29] border-[#e48a49] text-[#17110c] font-semibold'
+                            : 'bg-[#271e18] border-[#4a3628] text-[#e3d2be] hover:bg-[#362920]'
+                        }`}
+                      >
+                        {zone.name}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-1 bg-[#18120e] p-1 rounded border border-[#38291e]">
+                    {QUALITY_TIERS.map((q) => (
+                      <button
+                        key={q.id}
+                        type="button"
+                        onClick={() =>
+                          onAtmosphereChange({
+                            ...atmosphere,
+                            qualityTier: q.id,
+                          })
+                        }
+                        className={`px-2 py-1 rounded text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                          atmosphere.qualityTier === q.id
+                            ? 'bg-[#463325] text-[#f8e7d3]'
+                            : 'text-[#9e8670] hover:text-[#dfd0be]'
+                        }`}
+                      >
+                        {q.label}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="font-mono-tabular text-[11px] text-[#bfa58c] whitespace-nowrap">
+                    Mem {loader.memoryUsedMb.toFixed(1)}/{loader.memoryBudgetMb} MB · Evicted {loader.evictedCount}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
