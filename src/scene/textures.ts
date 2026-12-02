@@ -164,6 +164,7 @@ export interface ProceduralTextureBundle {
   canvasFabricBump: THREE.CanvasTexture;
   pylonSignMap: THREE.CanvasTexture;
   storeSignMap: THREE.CanvasTexture;
+  restroomSignMap: THREE.CanvasTexture;
   pumpDisplayMap: THREE.CanvasTexture;
   roadSignCurveMap: THREE.CanvasTexture;
   roadSignKmMap: THREE.CanvasTexture;
@@ -176,14 +177,14 @@ export function createProceduralTextures(anisotropy: number): ProceduralTextureB
   const loader = new THREE.TextureLoader();
 
   // 1. Photorealistic Seamless Albedo Maps (generated via generate_image)
-  const dirtMap = loadSeamlessAlbedo(loader, RURAL_EARTH_URL, anisotropy, 22, 22);
-  const concreteMap = loadSeamlessAlbedo(loader, WEATHERED_CONCRETE_URL, anisotropy, 3.6, 2.4);
-  const stuccoMap = loadSeamlessAlbedo(loader, WEATHERED_STUCCO_URL, anisotropy, 2.4, 1.0);
+  const dirtMap = loadSeamlessAlbedo(loader, RURAL_EARTH_URL, anisotropy, 30, 30);
+  const concreteMap = loadSeamlessAlbedo(loader, WEATHERED_CONCRETE_URL, anisotropy, 7.6, 4.6);
+  const stuccoMap = loadSeamlessAlbedo(loader, WEATHERED_STUCCO_URL, anisotropy, 2.8, 1.1);
 
   // Paired smooth multi-octave organic bump maps for soil, concrete, and stucco
-  const dirtBump = finalizeDataTexture(buildOrganicNoiseCanvas(256, 101, 8, 1.45), anisotropy, 22, 22);
-  const concreteBump = finalizeDataTexture(buildOrganicNoiseCanvas(256, 202, 7, 1.2), anisotropy, 3.6, 2.4);
-  const stuccoBump = finalizeDataTexture(buildOrganicNoiseCanvas(256, 303, 6, 1.35), anisotropy, 2.4, 1.0);
+  const dirtBump = finalizeDataTexture(buildOrganicNoiseCanvas(256, 101, 8, 1.45), anisotropy, 30, 30);
+  const concreteBump = finalizeDataTexture(buildOrganicNoiseCanvas(256, 202, 7, 1.2), anisotropy, 7.6, 4.6);
+  const stuccoBump = finalizeDataTexture(buildOrganicNoiseCanvas(256, 303, 6, 1.35), anisotropy, 2.8, 1.1);
 
   // 2. High-Naturalism Weathered Rural Highway Asphalt (organic mineral fBm + worn wheel ruts + dust-feathered edges)
   const asphSize = 512;
@@ -438,13 +439,34 @@ export function createProceduralTextures(anisotropy: number): ProceduralTextureB
   stSignCtx.fillText('HIGHWAY MART  &  SPARES', 384, 86);
   stSignCtx.fillStyle = '#e5a35a';
   stSignCtx.font = '600 26px "Barlow Condensed", sans-serif';
-  stSignCtx.fillText('CHAI · SNACKS · 15W-40 ENGINE OIL · BELTS · BULBS', 384, 128);
+  stSignCtx.fillText('COFFEE · SNACKS · 15W-40 ENGINE OIL · BELTS · BULBS', 384, 128);
   const stGrime = stSignCtx.createLinearGradient(0, 0, 0, 160);
   stGrime.addColorStop(0, 'rgba(38, 22, 14, 0.28)');
   stGrime.addColorStop(0.5, 'rgba(38, 22, 14, 0)');
   stGrime.addColorStop(1, 'rgba(64, 38, 22, 0.34)');
   stSignCtx.fillStyle = stGrime;
   stSignCtx.fillRect(0, 0, 768, 160);
+
+  // 8b. Outdoor Restroom Painted Fascia Sign ("RESTROOMS · MEN | WOMEN")
+  const [rrC, rrCtx] = makeCanvas(512, 128);
+  rrCtx.fillStyle = '#25343f';
+  rrCtx.fillRect(0, 0, 512, 128);
+  rrCtx.strokeStyle = '#d4c3a3';
+  rrCtx.lineWidth = 6;
+  rrCtx.strokeRect(8, 8, 496, 112);
+  rrCtx.fillStyle = '#f2e8d5';
+  rrCtx.textAlign = 'center';
+  rrCtx.font = '700 54px "Barlow Condensed", sans-serif';
+  rrCtx.fillText('RESTROOMS', 256, 68);
+  rrCtx.fillStyle = '#e0a958';
+  rrCtx.font = '600 24px "Barlow Condensed", sans-serif';
+  rrCtx.fillText('MEN  ·  WASHBASIN  ·  WOMEN', 256, 104);
+  const rrGrime = rrCtx.createLinearGradient(0, 0, 0, 128);
+  rrGrime.addColorStop(0, 'rgba(20, 15, 12, 0.22)');
+  rrGrime.addColorStop(0.5, 'rgba(20, 15, 12, 0)');
+  rrGrime.addColorStop(1, 'rgba(64, 42, 24, 0.3)');
+  rrCtx.fillStyle = rrGrime;
+  rrCtx.fillRect(0, 0, 512, 128);
 
   // 9. Fuel Pump Dispenser Meter Screen
   const [pumpC, pumpCtx] = makeCanvas(256, 256);
@@ -534,6 +556,7 @@ export function createProceduralTextures(anisotropy: number): ProceduralTextureB
   const canvasFabricBump = finalizeDataTexture(fabC, anisotropy, 4, 4);
   const pylonSignMap = finalizeColorTexture(pylC, anisotropy);
   const storeSignMap = finalizeColorTexture(stSignC, anisotropy);
+  const restroomSignMap = finalizeColorTexture(rrC, anisotropy);
   const pumpDisplayMap = finalizeColorTexture(pumpC, anisotropy);
   const roadSignCurveMap = finalizeColorTexture(sign1C, anisotropy);
   const roadSignKmMap = finalizeColorTexture(sign2C, anisotropy);
@@ -558,6 +581,7 @@ export function createProceduralTextures(anisotropy: number): ProceduralTextureB
     canvasFabricBump,
     pylonSignMap,
     storeSignMap,
+    restroomSignMap,
     pumpDisplayMap,
     roadSignCurveMap,
     roadSignKmMap,
@@ -583,6 +607,7 @@ export function createProceduralTextures(anisotropy: number): ProceduralTextureB
     canvasFabricBump,
     pylonSignMap,
     storeSignMap,
+    restroomSignMap,
     pumpDisplayMap,
     roadSignCurveMap,
     roadSignKmMap,

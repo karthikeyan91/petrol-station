@@ -101,7 +101,8 @@ export interface NearbyInteractPrompt {
     | 'player_pump'
     | 'repair_pumps'
     | 'repair_sign'
-    | 'clean_forecourt';
+    | 'clean_forecourt'
+    | 'clean_restroom';
   label: string;
   sublabel: string;
   targetId: string;
@@ -113,6 +114,7 @@ export interface StationMaintenance {
   pumpHealth: number; // 0..100
   signHealth: number; // 0..100
   cleanliness: number; // 0..100
+  restroomHealth: number; // 0..100
 }
 
 export type ZoneId = 'mile44' | 'mile78' | 'mile112';
@@ -142,15 +144,23 @@ export interface AssetSpec {
   chunkCostMs: number;
 }
 
-export type CameraPresetId = 'follow' | 'overview' | 'pumps' | 'sign' | 'store' | 'highway';
+export type CameraPresetId =
+  | 'follow'
+  | 'overview'
+  | 'pumps'
+  | 'sign'
+  | 'store'
+  | 'restroom'
+  | 'highway';
 
 export type QualityTier = 'auto' | 'balanced' | 'high';
 
 export interface AtmosphereSettings {
-  sunElevation: number; // 0.04 (deep dusk) to 0.32 (golden late afternoon)
+  sunElevation: number; // legacy manual override / derived solar elevation
   fogIntensity: number; // 0.3 to 1.6
   heatShimmer: boolean;
   signFlicker: boolean;
+  dayNightCycle: boolean; // dynamic 24h progression
   qualityTier: QualityTier;
 }
 
@@ -188,6 +198,8 @@ export interface StationState {
   vehiclesServed: number;
   storeSales: number;
   totalLitersPumped: number;
+  timeOfDay: number; // 0..24 hours (dynamic day-night clock)
+  dayNightCycle: boolean;
   maintenance: StationMaintenance;
   player: PlayerAvatarState;
   vehicles: SimVehicle[];

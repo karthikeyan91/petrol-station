@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 
 /**
- * Dynamic Sunset Sky Dome Shader:
- * Renders a smooth twilight-indigo zenith -> dusty rose/burnt sienna mid-sky -> glowing amber horizon
- * with a physical solar disc and atmospheric Mie scatter halo.
+ * Dynamic 24-Hour Day-Night Sky Dome Shader:
+ * Transitions seamlessly across daylight, golden sunrise/sunset, twilight, and starry moonlit night
+ * with physical solar disc, atmospheric Mie halo, subtle high clouds, moon glow, and procedural stars.
  */
 export function createSunsetSkyMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -11,10 +11,12 @@ export function createSunsetSkyMaterial(): THREE.ShaderMaterial {
     depthWrite: false,
     uniforms: {
       uSunDir: { value: new THREE.Vector3(-0.78, 0.14, -0.6).normalize() },
+      uMoonDir: { value: new THREE.Vector3(0.78, 0.35, 0.6).normalize() },
       uZenithColor: { value: new THREE.Color(0x1f2338) },
       uMidColor: { value: new THREE.Color(0x7c3e32) },
       uHorizonColor: { value: new THREE.Color(0xd97d42) },
       uSunColor: { value: new THREE.Color(0xffd28a) },
+      uNightFactor: { value: 0.0 },
       uTime: { value: 0 },
     },
     vertexShader: `
@@ -27,12 +29,20 @@ export function createSunsetSkyMaterial(): THREE.ShaderMaterial {
     `,
     fragmentShader: `
       uniform vec3 uSunDir;
+      uniform vec3 uMoonDir;
       uniform vec3 uZenithColor;
       uniform vec3 uMidColor;
       uniform vec3 uHorizonColor;
       uniform vec3 uSunColor;
+      uniform float uNightFactor;
       uniform float uTime;
       varying vec3 vWorldDir;
+
+      float hash31(vec3 p) {
+        p = fract(p * 0.1031);
+        p += dot(p, p.yzx + 33.33);
+        return fract((p.x + p.y) * p.z);
+      }
 
       void main() {
         vec3 dir = normalize(vWorldDir);
@@ -43,18 +53,42 @@ export function createSunsetSkyMaterial(): THREE.ShaderMaterial {
         vec3 sky = mix(uHorizonColor, uMidColor, horizonMix);
         sky = mix(sky, uZenithColor, zenithMix);
 
-        // Low-hanging sun atmospheric Mie glow + crisp solar disc
+        // Solar disc & atmospheric Mie glow (fades cleanly below horizon)
+        float sunVis = smoothstep(-0.06, 0.06, uSunDir.y);
         float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
-        float wideGlow = pow(sunDot, 5.0) * 0.42;
-        float coreGlow = pow(sunDot, 48.0) * 0.65;
-        float sunDisc = smoothstep(0.9986, 0.9994, sunDot) * 1.4;
+        float wideGlow = pow(sunDot, 5.0) * 0.42 * sunVis;
+        float coreGlow = pow(sunDot, 48.0) * 0.65 * sunVis;
+        float sunDisc = smoothstep(0.9985, 0.9993, sunDot) * 1.45 * sunVis;
 
-        // Subtle high dusty cloud bands catching amber light
+        // Soft silver moon & night halo opposite the sun
+        float moonVis = smoothstep(0.15, 0.75, uNightFactor) * smoothstep(-0.02, 0.12, uMoonDir.y);
+        float moonDot = max(dot(dir, normalize(uMoonDir)), 0.0);
+        float moonHalo = pow(moonDot, 18.0) * 0.28 * moonVis;
+        float moonDisc = smoothstep(0.9988, 0.9994, moonDot) * 1.15 * moonVis;
+        vec3 moonCol = vec3(0.78, 0.86, 1.0);
+
+        // Procedural twinkling starfield visible in upper night sky
+        float starMask = smoothstep(0.08, 0.35, h) * smoothstep(0.25, 0.85, uNightFactor);
+        float starGlow = 0.0;
+        if (starMask > 0.01) {
+          vec3 grid = floor(dir * 180.0);
+          float rnd = hash31(grid);
+          if (rnd > 0.992) {
+            float twinkle = 0.65 + 0.35 * sin(uTime * (2.0 + rnd * 5.0) + rnd * 90.0);
+            starGlow = ((rnd - 0.992) / 0.008) * twinkle * starMask * 0.95;
+          }
+        }
+
+        // Subtle high dusty cloud bands catching ambient light
         float cloudBand = sin(dir.x * 5.0 + uTime * 0.02) * cos(dir.z * 4.0 - uTime * 0.015);
         float cloudMask = smoothstep(0.05, 0.22, h) * (1.0 - smoothstep(0.28, 0.56, h));
-        float clouds = smoothstep(0.15, 0.75, cloudBand * 0.5 + 0.5) * cloudMask * 0.18;
+        float clouds = smoothstep(0.15, 0.75, cloudBand * 0.5 + 0.5) * cloudMask * (0.18 * (1.0 - uNightFactor * 0.65));
 
-        vec3 col = sky + uSunColor * (wideGlow + coreGlow + sunDisc) + mix(uHorizonColor, uSunColor, 0.5) * clouds;
+        vec3 col = sky
+          + uSunColor * (wideGlow + coreGlow + sunDisc)
+          + moonCol * (moonHalo + moonDisc)
+          + vec3(0.88, 0.92, 1.0) * starGlow
+          + mix(uHorizonColor, uSunColor, 0.45) * clouds;
         gl_FragColor = vec4(col, 1.0);
       }
     `,
