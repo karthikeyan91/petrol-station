@@ -176,13 +176,47 @@ export function createProceduralTextures(anisotropy: number): ProceduralTextureB
   const rand = mulberry32(4401);
   const loader = new THREE.TextureLoader();
 
-  // 1. Photorealistic Seamless Albedo Maps (generated via generate_image)
-  const dirtMap = loadSeamlessAlbedo(loader, RURAL_EARTH_URL, anisotropy, 30, 30);
+  // 1. Natural Real-World Neutral Daylight Earth / Gravel Albedo (crisp sandy-limestone & dry grass flecks, zero orange cast)
+  const earthSize = 512;
+  const [earthC, earthCtx] = makeCanvas(earthSize, earthSize);
+  const earthFbm = makeTileableFbm(118, 7);
+  const patchFbm = makeTileableFbm(229, 4);
+  const earthImg = earthCtx.createImageData(earthSize, earthSize);
+  for (let y = 0; y < earthSize; y++) {
+    const v = y / earthSize;
+    for (let x = 0; x < earthSize; x++) {
+      const u = x / earthSize;
+      const n = earthFbm(u, v);
+      const p = patchFbm(u, v);
+      const pebble = (rand() - 0.5) * 20;
+
+      // Sun-bleached natural roadside gravel & dry beige-grey soil
+      let r = 166 + n * 42 + pebble;
+      let g = 160 + n * 40 + pebble;
+      let b = 144 + n * 35 + pebble;
+
+      // Subtle dry olive-sage roadside grass & limestone grit patches
+      const grassMix = Math.max(0, p - 0.56) * 0.95;
+      r = r * (1 - grassMix) + (142 + n * 28) * grassMix;
+      g = g * (1 - grassMix) + (152 + n * 30) * grassMix;
+      b = b * (1 - grassMix) + (116 + n * 22) * grassMix;
+
+      const idx = (y * earthSize + x) * 4;
+      earthImg.data[idx] = Math.max(0, Math.min(255, Math.round(r)));
+      earthImg.data[idx + 1] = Math.max(0, Math.min(255, Math.round(g)));
+      earthImg.data[idx + 2] = Math.max(0, Math.min(255, Math.round(b)));
+      earthImg.data[idx + 3] = 255;
+    }
+  }
+  earthCtx.putImageData(earthImg, 0, 0);
+  const dirtMap = finalizeColorTexture(earthC, anisotropy, 28, 28);
+
+  // Photorealistic seamless concrete & stucco albedo maps
   const concreteMap = loadSeamlessAlbedo(loader, WEATHERED_CONCRETE_URL, anisotropy, 7.6, 4.6);
   const stuccoMap = loadSeamlessAlbedo(loader, WEATHERED_STUCCO_URL, anisotropy, 2.8, 1.1);
 
   // Paired smooth multi-octave organic bump maps for soil, concrete, and stucco
-  const dirtBump = finalizeDataTexture(buildOrganicNoiseCanvas(256, 101, 8, 1.45), anisotropy, 30, 30);
+  const dirtBump = finalizeDataTexture(buildOrganicNoiseCanvas(256, 101, 8, 1.45), anisotropy, 28, 28);
   const concreteBump = finalizeDataTexture(buildOrganicNoiseCanvas(256, 202, 7, 1.2), anisotropy, 7.6, 4.6);
   const stuccoBump = finalizeDataTexture(buildOrganicNoiseCanvas(256, 303, 6, 1.35), anisotropy, 2.8, 1.1);
 
@@ -215,14 +249,14 @@ export function createProceduralTextures(anisotropy: number): ProceduralTextureB
       let g = 43 + n * 31 - rutWear * 9 + micro;
       let b = 40 + n * 28 - rutWear * 8 + micro;
 
-      // Subtle windblown red-ochre dust patches drifting over shoulder and crevices
-      const edgeDust = Math.max(0, 1 - edgeDist / (0.14 + d * 0.14));
-      const patchDust = Math.max(0, d - 0.56) * 0.65;
-      const dustMix = Math.min(0.95, Math.pow(edgeDust, 1.35) + patchDust * (1 - rutWear * 0.7));
+      // Subtle windblown pale sandy-gravel shoulder drift along asphalt edges (natural daylight, not orange)
+      const edgeDust = Math.max(0, 1 - edgeDist / (0.13 + d * 0.12));
+      const patchDust = Math.max(0, d - 0.6) * 0.55;
+      const dustMix = Math.min(0.92, Math.pow(edgeDust, 1.4) + patchDust * (1 - rutWear * 0.7));
 
-      r = r * (1 - dustMix) + (142 + n * 32) * dustMix;
-      g = g * (1 - dustMix) + (90 + n * 22) * dustMix;
-      b = b * (1 - dustMix) + (58 + n * 16) * dustMix;
+      r = r * (1 - dustMix) + (164 + n * 28) * dustMix;
+      g = g * (1 - dustMix) + (158 + n * 26) * dustMix;
+      b = b * (1 - dustMix) + (144 + n * 24) * dustMix;
 
       const idx = (y * asphSize + x) * 4;
       asphImg.data[idx] = Math.max(0, Math.min(255, Math.round(r)));

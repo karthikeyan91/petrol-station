@@ -13,25 +13,36 @@ import type {
 } from './types';
 
 export const BAY_POSITIONS: ReadonlyArray<{ x: number; z: number }> = [
-  { x: -3.2, z: 4.6 }, // Bay 1 (front inner pump lane)
-  { x: 3.2, z: 4.6 },  // Bay 2 (front outer pump lane)
+  { x: -6.2, z: 6.4 }, // Bay 1 (west fuel lane on 3x expanded apron)
+  { x: 6.2, z: 6.4 },  // Bay 2 (east fuel lane on 3x expanded apron)
 ];
 
-export const HIGHWAY_Z_NEAR = 13.8; // Eastbound lane (+X), adjacent to station apron
-export const HIGHWAY_Z_FAR = 18.6;  // Westbound lane (-X)
+export const HIGHWAY_Z_NEAR = 18.8; // Eastbound lane (+X), adjacent to expanded station apron
+export const HIGHWAY_Z_FAR = 24.0;  // Westbound lane (-X)
 
-// Store architectural world bounds (Store centered at x = -4.2, z = -9.0, width 12.2, depth 5.6)
+// Store architectural world bounds (Store centered at x = -11.0, z = -15.6, width 14.4, depth 6.8)
 export const STORE_BOUNDS = {
-  minX: -10.0,
-  maxX: 1.6,
-  minZ: -11.9,
-  maxZ: -6.5, // Front wall plane at z = -6.4
-  doorX: -4.2,
-  doorHalfW: 1.25,
-  insideSpawnX: -4.2,
-  insideSpawnZ: -7.9,
-  outsideSpawnX: -4.2,
-  outsideSpawnZ: -4.4,
+  minX: -18.0,
+  maxX: -4.0,
+  minZ: -18.7,
+  maxZ: -12.2, // Front wall plane at z = -12.25
+  doorX: -11.0,
+  doorHalfW: 1.45,
+  insideSpawnX: -11.0,
+  insideSpawnZ: -13.8,
+  outsideSpawnX: -11.0,
+  outsideSpawnZ: -9.8,
+} as const;
+
+// Standalone Outdoor Restroom building world bounds (east courtyard at x = 15.5, z = -14.8)
+export const RESTROOM_BOUNDS = {
+  centerX: 15.5,
+  centerZ: -14.8,
+  minX: 11.2,
+  maxX: 19.8,
+  minZ: -17.8,
+  maxZ: -11.8,
+  frontZ: -10.8,
 } as const;
 
 // Interactive physical 3D shelf stations inside the store
@@ -41,29 +52,29 @@ export const STORE_SHELVES: ReadonlyArray<{
   x: number;
   z: number;
 }> = [
-  { category: 'snacks', label: 'Snacks & Chai Rack', x: -8.3, z: -10.8 },
-  { category: 'oil', label: 'Engine Oil Shelf', x: -4.2, z: -11.0 },
-  { category: 'parts', label: 'Spare Parts Bench', x: -0.1, z: -10.8 },
+  { category: 'snacks', label: 'Coffee & Snacks Rack', x: -15.6, z: -17.8 },
+  { category: 'oil', label: 'Engine Oil Shelf', x: -11.0, z: -18.0 },
+  { category: 'parts', label: 'Spare Parts Bench', x: -6.4, z: -17.8 },
 ];
 
 // Customer counter waiting spots inside the store
 export const COUNTER_SLOTS: ReadonlyArray<{ x: number; z: number }> = [
-  { x: -6.4, z: -8.4 },
-  { x: -4.2, z: -8.4 },
-  { x: -2.0, z: -8.4 },
+  { x: -13.8, z: -14.8 },
+  { x: -11.0, z: -14.8 },
+  { x: -8.2, z: -14.8 },
 ];
 
 export function createInitialStoreItems(): StoreItem[] {
   return [
     {
       id: 'masala_tea',
-      name: 'Highway Masala Tea',
+      name: 'Fresh Brewed Coffee',
       category: 'snacks',
       price: 5,
       stock: 10,
       maxStock: 16,
       unitLabel: 'cup',
-      description: 'Spiced roadside chai brewed over a brass stove.',
+      description: 'Hot highway roast brewed fresh at the counter.',
       playerEffect: 'Snack Counter Item · $5',
       staminaBoost: 25,
     },
@@ -178,7 +189,7 @@ const VEHICLE_PROFILES: ReadonlyArray<{
 }> = [
   {
     kind: 'truck',
-    label: 'Tata Freight Rig',
+    label: 'Heavy Freight Rig',
     fuelType: 'diesel',
     colorHex: 0xb64b2a,
     accentHex: 0xe3b14d,
@@ -188,7 +199,7 @@ const VEHICLE_PROFILES: ReadonlyArray<{
   },
   {
     kind: 'pickup',
-    label: 'Dusty Farm Pickup',
+    label: 'Farm Utility Pickup',
     fuelType: 'diesel',
     colorHex: 0x4c6252,
     accentHex: 0xc9b58e,
@@ -218,7 +229,7 @@ const VEHICLE_PROFILES: ReadonlyArray<{
   },
   {
     kind: 'sedan',
-    label: 'Rust-Red Hatchback',
+    label: 'Red Compact Sedan',
     fuelType: 'petrol',
     colorHex: 0x8f392c,
     accentHex: 0xd7cbb8,
@@ -228,7 +239,7 @@ const VEHICLE_PROFILES: ReadonlyArray<{
   },
   {
     kind: 'pickup',
-    label: 'Utility 4x4 Ute',
+    label: 'Utility 4x4 Pickup',
     fuelType: 'petrol',
     colorHex: 0xb88b4a,
     accentHex: 0x2f2a27,
@@ -236,15 +247,6 @@ const VEHICLE_PROFILES: ReadonlyArray<{
     maxLiters: 40,
     wantsAmenity: 'oil',
   },
-];
-
-const CUSTOMER_NAMES = [
-  'Ravi (Trucker)',
-  'Meera (Traveler)',
-  'Suresh (Courier)',
-  'Kiran (Mechanic)',
-  'Anand (Farmer)',
-  'Dev (Night Driver)',
 ];
 
 const CUSTOMER_SHIRTS = [0xc96432, 0x466b75, 0x8f743b, 0x7a4242, 0x4a694f, 0x5c5373];
@@ -267,7 +269,7 @@ export function createInitialStationState(
   const parkedTruck: SimVehicle = {
     id: 'veh-1',
     kind: 'truck',
-    label: 'Tata Freight Rig',
+    label: 'Heavy Freight Rig',
     fuelType: 'diesel',
     colorHex: 0xb64b2a,
     accentHex: 0xe3b14d,
@@ -298,10 +300,10 @@ export function createInitialStationState(
     accentHex: 0xd7cbb8,
     bayIndex: 1,
     phase: 'approaching',
-    x: -24,
+    x: -30,
     z: HIGHWAY_Z_NEAR,
     heading: 0,
-    speed: 9.8,
+    speed: 10.2,
     fuelRequested: 28,
     fuelDelivered: 0,
     waitTimer: 0,
@@ -314,11 +316,11 @@ export function createInitialStationState(
     laneDir: 1,
   };
 
-  // Seed one initial store customer already waiting at the Highway Mart counter
+  // Seed one initial store customer already inside Highway Mart ("Customer 1")
   const initialOil = storeItems.find((i) => i.id === 'diesel_oil_15w40') ?? storeItems[0];
   const initialCustomer: StoreCustomer = {
     id: 'cust-1',
-    name: 'Ravi (Trucker)',
+    name: 'Customer 1',
     shirtHex: CUSTOMER_SHIRTS[0],
     requestedItemId: initialOil.id,
     requestedItemName: initialOil.name,
@@ -357,14 +359,17 @@ export function createInitialStationState(
     vehiclesServed: 0,
     storeSales: 0,
     totalLitersPumped: 0,
+    timeOfDay: 12.5, // Start at natural bright Noon (12:30 PM) with dynamic day-night progression
+    dayNightCycle: true,
     maintenance: {
       pumpHealth: 88,
-      signHealth: 76,
+      signHealth: 78,
       cleanliness: 82,
+      restroomHealth: 80,
     },
     player: {
-      x: -4.2,
-      z: -2.4,
+      x: -11.0,
+      z: -6.4,
       heading: 0,
       speed: 0,
       walkCycle: 0,
@@ -382,8 +387,8 @@ export function createInitialStationState(
     activeZone,
     activeNotice:
       refuelMode === 'auto'
-        ? 'Outpost open — pumps run automatically and store visitors can self-pay. Look after upkeep & stock!'
-        : 'Outpost open (Manual pumps) — tend the bays, maintain equipment, or step inside Highway Mart.',
+        ? 'Outpost open — pumps run automatically and visitors self-pay. Look after pumps, restrooms, sign & stock!'
+        : 'Outpost open (Manual pumps) — tend the bays, maintain equipment & restrooms, or step inside Highway Mart.',
     noticeTimer: 7.0,
     spawnCooldown: 12,
     passingCooldown: 5,
@@ -392,6 +397,72 @@ export function createInitialStationState(
     nextCustomerSeq: 2,
     endSnapshot: null,
   };
+}
+
+export interface DayNightState {
+  timeOfDay: number;
+  sunElevation: number; // radians (-0.5..1.15)
+  sunAzimuth: number;   // radians
+  daylight: number;     // 0 (night) .. 1 (bright noon)
+  goldenHour: number;   // 0 .. 1 (peaks near sunrise/sunset)
+  nightFactor: number;  // 0 (day) .. 1 (deep night)
+  phaseLabel: 'Night' | 'Dawn' | 'Morning' | 'Noon' | 'Afternoon' | 'Sunset' | 'Dusk';
+  clockText: string;
+}
+
+/**
+ * Pure deterministic 24-hour solar & atmospheric state calculator.
+ * Noon (12:00-13:00) produces crisp high white daylight; sunrise (~06:00) and sunset (~18:00)
+ * produce gentle golden transitions; night (20:00-04:30) brings starry moonlight & station lamps.
+ */
+export function computeDayNightState(rawTimeOfDay: number): DayNightState {
+  const timeOfDay = ((rawTimeOfDay % 24) + 24) % 24;
+  // Solar arc: sin reaches +1 at 12:00 (noon), 0 at 06:00 & 18:00, -1 at 00:00
+  const dayAngle = ((timeOfDay - 6) / 24) * Math.PI * 2;
+  const sinAlt = Math.sin(dayAngle);
+  const sunElevation = sinAlt * 1.12; // max ~64 deg at noon
+  const sunAzimuth = -Math.PI * 0.5 + ((timeOfDay - 6) / 12) * Math.PI;
+
+  const smoothstep = (e0: number, e1: number, x: number): number => {
+    const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+    return t * t * (3 - 2 * t);
+  };
+
+  const daylight = smoothstep(-0.08, 0.34, sinAlt);
+  const nightFactor = 1 - smoothstep(-0.22, 0.14, sinAlt);
+  const goldenHour = Math.exp(-Math.pow((sinAlt - 0.08) / 0.19, 2));
+
+  let phaseLabel: DayNightState['phaseLabel'] = 'Noon';
+  if (timeOfDay < 5.0 || timeOfDay >= 20.2) phaseLabel = 'Night';
+  else if (timeOfDay < 7.2) phaseLabel = 'Dawn';
+  else if (timeOfDay < 11.0) phaseLabel = 'Morning';
+  else if (timeOfDay < 14.5) phaseLabel = 'Noon';
+  else if (timeOfDay < 17.2) phaseLabel = 'Afternoon';
+  else if (timeOfDay < 19.0) phaseLabel = 'Sunset';
+  else phaseLabel = 'Dusk';
+
+  const hrs = Math.floor(timeOfDay);
+  const mins = Math.floor((timeOfDay - hrs) * 60);
+  const clockText = `${hrs < 10 ? '0' : ''}${hrs}:${mins < 10 ? '0' : ''}${mins}`;
+
+  return {
+    timeOfDay,
+    sunElevation,
+    sunAzimuth,
+    daylight,
+    goldenHour,
+    nightFactor,
+    phaseLabel,
+    clockText,
+  };
+}
+
+export function setTimeOfDay(state: StationState, hour: number): void {
+  state.timeOfDay = ((hour % 24) + 24) % 24;
+}
+
+export function setDayNightCycle(state: StationState, enabled: boolean): void {
+  state.dayNightCycle = enabled;
 }
 
 export function computeSignFlicker(timeSec: number, enabled: boolean): number {
@@ -464,10 +535,11 @@ export function spawnStoreCustomer(
 
   const maxPatience = 16 + ((state.nextCustomerSeq * 3) % 7);
 
+  const custNum = state.nextCustomerSeq++;
   const customer: StoreCustomer = {
-    id: `cust-${state.nextCustomerSeq++}`,
-    name: CUSTOMER_NAMES[(state.nextCustomerSeq - 2) % CUSTOMER_NAMES.length],
-    shirtHex: CUSTOMER_SHIRTS[(state.nextCustomerSeq - 2) % CUSTOMER_SHIRTS.length],
+    id: `cust-${custNum}`,
+    name: `Customer ${custNum}`,
+    shirtHex: CUSTOMER_SHIRTS[(custNum - 1) % CUSTOMER_SHIRTS.length],
     requestedItemId: item.id,
     requestedItemName: item.name,
     requestedCategory: item.category,
@@ -512,10 +584,10 @@ export function spawnRefuelingVehicle(state: StationState, forcedKind?: VehicleK
     accentHex: profile.accentHex,
     bayIndex: freeBay,
     phase: 'approaching',
-    x: -56,
+    x: -74,
     z: HIGHWAY_Z_NEAR,
     heading: 0,
-    speed: 10.5,
+    speed: 11.2,
     fuelRequested: liters,
     fuelDelivered: 0,
     waitTimer: 0,
@@ -544,10 +616,10 @@ export function spawnPassingVehicle(state: StationState): void {
     accentHex: profile.accentHex,
     bayIndex: null,
     phase: 'passing',
-    x: dir === 1 ? -76 : 76,
+    x: dir === 1 ? -96 : 96,
     z: dir === 1 ? HIGHWAY_Z_NEAR : HIGHWAY_Z_FAR,
     heading: dir === 1 ? 0 : Math.PI,
-    speed: 15.5 + (state.nextVehicleSeq % 4) * 1.4,
+    speed: 16.5 + (state.nextVehicleSeq % 4) * 1.4,
     fuelRequested: 0,
     fuelDelivered: 0,
     waitTimer: 0,
@@ -667,6 +739,25 @@ export function cleanForecourt(state: StationState): boolean {
   return true;
 }
 
+export function serviceRestroom(state: StationState): boolean {
+  if (state.maintenance.restroomHealth >= 99) {
+    state.activeNotice = 'Outdoor restrooms are already spotless and stocked.';
+    state.noticeTimer = 3;
+    return false;
+  }
+  const cost = 5;
+  if (state.cash < cost) {
+    state.activeNotice = `Need $${cost} for restroom cleaning & soap supplies.`;
+    state.noticeTimer = 3.5;
+    return false;
+  }
+  state.cash = +(state.cash - cost).toFixed(2);
+  state.maintenance.restroomHealth = 100;
+  state.activeNotice = 'Cleaned outdoor restrooms and restocked soap & towels (-$5).';
+  state.noticeTimer = 4;
+  return true;
+}
+
 export function getOutpostHealthScore(state: StationState): number {
   const totalStock = state.storeItems.reduce((s, i) => s + i.stock, 0);
   const totalMax = state.storeItems.reduce((s, i) => s + i.maxStock, 0);
@@ -674,11 +765,12 @@ export function getOutpostHealthScore(state: StationState): number {
   const fuelPct =
     ((state.petrolReserve + state.dieselReserve) / Math.max(1, state.maxReserve * 2)) * 100;
   const avg =
-    state.maintenance.pumpHealth * 0.28 +
-    state.maintenance.signHealth * 0.22 +
-    state.maintenance.cleanliness * 0.22 +
-    stockPct * 0.14 +
-    fuelPct * 0.14;
+    state.maintenance.pumpHealth * 0.24 +
+    state.maintenance.signHealth * 0.18 +
+    state.maintenance.cleanliness * 0.18 +
+    state.maintenance.restroomHealth * 0.16 +
+    stockPct * 0.12 +
+    fuelPct * 0.12;
   return Math.round(Math.max(0, Math.min(100, avg)));
 }
 
@@ -896,24 +988,21 @@ export function movePlayerAvatar(
   if (len > 0.001) {
     const nx = dx / len;
     const nz = dz / len;
-    let nextX = Math.max(-18, Math.min(18, p.x + nx * moveSpeed * dt));
-    let nextZ = Math.max(STORE_BOUNDS.minZ + 0.45, Math.min(10.5, p.z + nz * moveSpeed * dt));
+    let nextX = Math.max(-26, Math.min(26, p.x + nx * moveSpeed * dt));
+    let nextZ = Math.max(STORE_BOUNDS.minZ + 0.45, Math.min(15.0, p.z + nz * moveSpeed * dt));
 
-    // Store wall collision with generous open doorway at x = -4.2 ± 1.25
+    // Store wall collision with generous open doorway at x = STORE_BOUNDS.doorX ± doorHalfW
     const wasInside = isInsideStoreInterior(p.x, p.z);
     const frontWallZ = STORE_BOUNDS.maxZ;
     const inDoorwayX = Math.abs(nextX - STORE_BOUNDS.doorX) < STORE_BOUNDS.doorHalfW;
 
     if (wasInside) {
-      // Clamp inside left, right, back walls
       nextX = Math.max(STORE_BOUNDS.minX + 0.45, Math.min(STORE_BOUNDS.maxX - 0.45, nextX));
       nextZ = Math.max(STORE_BOUNDS.minZ + 0.45, nextZ);
-      // Can cross front wall ONLY through the open doorway
       if (nextZ > frontWallZ - 0.35 && !inDoorwayX) {
         nextZ = frontWallZ - 0.35;
       }
     } else {
-      // Outside: prevent walking through solid store walls except through doorway
       const inStoreX = nextX > STORE_BOUNDS.minX - 0.35 && nextX < STORE_BOUNDS.maxX + 0.35;
       const enteringZ = nextZ < frontWallZ + 0.35 && nextZ > STORE_BOUNDS.minZ - 0.35;
       if (inStoreX && enteringZ && !inDoorwayX) {
@@ -923,6 +1012,23 @@ export function movePlayerAvatar(
           nextX = STORE_BOUNDS.minX - 0.35;
         } else if (p.x >= STORE_BOUNDS.maxX) {
           nextX = STORE_BOUNDS.maxX + 0.35;
+        }
+      }
+
+      // Solid collision around the standalone Outdoor Restroom building
+      const inRestroomX =
+        nextX > RESTROOM_BOUNDS.minX - 0.4 && nextX < RESTROOM_BOUNDS.maxX + 0.4;
+      const inRestroomZ =
+        nextZ > RESTROOM_BOUNDS.minZ - 0.4 && nextZ < RESTROOM_BOUNDS.maxZ + 0.4;
+      if (inRestroomX && inRestroomZ) {
+        if (p.z >= RESTROOM_BOUNDS.maxZ + 0.2) {
+          nextZ = RESTROOM_BOUNDS.maxZ + 0.4;
+        } else if (p.z <= RESTROOM_BOUNDS.minZ - 0.2) {
+          nextZ = RESTROOM_BOUNDS.minZ - 0.4;
+        } else if (p.x <= RESTROOM_BOUNDS.minX) {
+          nextX = RESTROOM_BOUNDS.minX - 0.4;
+        } else {
+          nextX = RESTROOM_BOUNDS.maxX + 0.4;
         }
       }
     }
@@ -1018,7 +1124,7 @@ export function computeNearbyPrompt(state: StationState): NearbyInteractPrompt |
     // Near pump island when pumps need servicing
     if (
       state.maintenance.pumpHealth < 85 &&
-      Math.hypot(p.x - 0, p.z - 2.2) < 5.0
+      Math.hypot(p.x - 0, p.z - 2.6) < 9.5
     ) {
       return {
         kind: 'repair_pumps',
@@ -1028,10 +1134,23 @@ export function computeNearbyPrompt(state: StationState): NearbyInteractPrompt |
       };
     }
 
+    // Near outdoor restroom when it needs cleaning
+    if (
+      state.maintenance.restroomHealth < 90 &&
+      Math.hypot(p.x - RESTROOM_BOUNDS.centerX, p.z - RESTROOM_BOUNDS.frontZ) < 6.0
+    ) {
+      return {
+        kind: 'clean_restroom',
+        label: `Clean Outdoor Restrooms (${Math.round(state.maintenance.restroomHealth)}%)`,
+        sublabel: 'Press E ($5 supplies)',
+        targetId: 'clean_restroom',
+      };
+    }
+
     // Near pylon sign when sign electrical needs attention
     if (
       state.maintenance.signHealth < 85 &&
-      Math.hypot(p.x - 12.4, p.z - 8.0) < 5.0
+      Math.hypot(p.x - 24.5, p.z - 11.8) < 6.5
     ) {
       return {
         kind: 'repair_sign',
@@ -1042,7 +1161,7 @@ export function computeNearbyPrompt(state: StationState): NearbyInteractPrompt |
     }
 
     // Near doorway outside -> Enter Store
-    if (Math.hypot(p.x - STORE_BOUNDS.doorX, p.z - (STORE_BOUNDS.maxZ + 1.2)) < 2.8) {
+    if (Math.hypot(p.x - STORE_BOUNDS.doorX, p.z - (STORE_BOUNDS.maxZ + 1.5)) < 3.4) {
       return {
         kind: 'door_in',
         label: 'Enter Highway Mart',
@@ -1095,6 +1214,10 @@ export function triggerContextInteract(state: StationState): { acted: boolean; k
   if (prompt.kind === 'clean_forecourt') {
     const ok = cleanForecourt(state);
     return { acted: ok, kind: 'clean_forecourt' };
+  }
+  if (prompt.kind === 'clean_restroom') {
+    const ok = serviceRestroom(state);
+    return { acted: ok, kind: 'clean_restroom' };
   }
   if (prompt.kind === 'door_in') {
     movePlayerStoreToggle(state, true);
@@ -1161,9 +1284,16 @@ export function stepStationSimulation(
     return { completedRefuel, refuelRevenue, activePumping, customerLost, gameEnded: false };
   }
 
-  // 1. Gradual living outpost upkeep drift (sign ballast wear & roadside dust)
-  state.maintenance.signHealth = Math.max(15, state.maintenance.signHealth - clampedDt * 0.22);
-  state.maintenance.cleanliness = Math.max(15, state.maintenance.cleanliness - clampedDt * 0.18);
+  // 1. Dynamic 24h Day-Night Cycle & Gradual Outpost Upkeep Drift
+  if (state.dayNightCycle) {
+    state.timeOfDay = (state.timeOfDay + clampedDt * 0.14) % 24;
+  }
+  state.maintenance.signHealth = Math.max(15, state.maintenance.signHealth - clampedDt * 0.2);
+  state.maintenance.cleanliness = Math.max(15, state.maintenance.cleanliness - clampedDt * 0.16);
+  state.maintenance.restroomHealth = Math.max(
+    15,
+    state.maintenance.restroomHealth - clampedDt * 0.15,
+  );
 
   // 2. Move walkable player avatar
   movePlayerAvatar(state, moveInput.x, moveInput.z, clampedDt);
@@ -1218,11 +1348,11 @@ export function stepStationSimulation(
     const bay = v.bayIndex !== null ? BAY_POSITIONS[v.bayIndex] : BAY_POSITIONS[0];
 
     if (v.phase === 'approaching') {
-      const turnX = bay.x - 16.5;
-      // Gently decelerate as vehicle nears the station turn-off
+      const turnX = bay.x - 22.0;
+      // Gently decelerate as vehicle nears the expanded station turn-off
       const distToTurn = Math.max(0, turnX - v.x);
       const approachSpeed =
-        distToTurn < 10 ? v.speed * (0.55 + 0.45 * (distToTurn / 10)) : v.speed;
+        distToTurn < 12 ? v.speed * (0.55 + 0.45 * (distToTurn / 12)) : v.speed;
       v.x += approachSpeed * clampedDt;
       v.z = HIGHWAY_Z_NEAR;
       v.heading = steerHeadingToward(v.heading, 0, getVehicleTurnRate(v.kind) * clampedDt);
@@ -1233,15 +1363,15 @@ export function stepStationSimulation(
       }
       remainingVehicles.push(v);
     } else if (v.phase === 'turning_in') {
-      const turnSpeed = v.kind === 'truck' ? 0.17 : v.kind === 'pickup' ? 0.21 : 0.24;
+      const turnSpeed = v.kind === 'truck' ? 0.15 : v.kind === 'pickup' ? 0.19 : 0.22;
       v.progress = Math.min(1, v.progress + clampedDt * turnSpeed);
       const t = v.progress;
       // Smooth deceleration curve along a wide C1-continuous cubic Bezier S-curve into the bay
       const u = 0.35 * t + 0.65 * (t * t * (3 - 2 * t));
-      const startX = bay.x - 16.5;
+      const startX = bay.x - 22.0;
       const prevX = v.x;
       const prevZ = v.z;
-      v.x = evalCubicBezier(startX, bay.x - 7.5, bay.x - 8.5, bay.x, u);
+      v.x = evalCubicBezier(startX, bay.x - 10.5, bay.x - 11.5, bay.x, u);
       v.z = evalCubicBezier(HIGHWAY_Z_NEAR, HIGHWAY_Z_NEAR, bay.z, bay.z, u);
       const dx = v.x - prevX;
       const dz = v.z - prevZ;
@@ -1347,7 +1477,7 @@ export function stepStationSimulation(
       }
       remainingVehicles.push(v);
     } else if (v.phase === 'exiting') {
-      const exitTurnSpeed = v.kind === 'truck' ? 0.15 : v.kind === 'pickup' ? 0.19 : 0.22;
+      const exitTurnSpeed = v.kind === 'truck' ? 0.14 : v.kind === 'pickup' ? 0.18 : 0.2;
       v.progress += clampedDt * exitTurnSpeed;
       const prevX = v.x;
       const prevZ = v.z;
@@ -1355,7 +1485,7 @@ export function stepStationSimulation(
         const t = v.progress;
         // Ease-in acceleration pulling slowly out of the pump bay onto the highway
         const u = 0.25 * t + 0.75 * (t * t * (3 - 2 * t));
-        v.x = evalCubicBezier(bay.x, bay.x + 8.5, bay.x + 10.5, bay.x + 19.0, u);
+        v.x = evalCubicBezier(bay.x, bay.x + 11.0, bay.x + 13.5, bay.x + 24.0, u);
         v.z = evalCubicBezier(bay.z, bay.z, HIGHWAY_Z_NEAR, HIGHWAY_Z_NEAR, u);
         const dx = v.x - prevX;
         const dz = v.z - prevZ;
@@ -1369,12 +1499,12 @@ export function stepStationSimulation(
         }
       } else {
         const ramp = Math.min(1, (v.progress - 1) * 1.4);
-        const cruiseSpeed = (v.kind === 'truck' ? 10.5 : 13.0) * (0.55 + 0.45 * ramp);
+        const cruiseSpeed = (v.kind === 'truck' ? 11.2 : 13.8) * (0.55 + 0.45 * ramp);
         v.x += cruiseSpeed * clampedDt;
         v.z = HIGHWAY_Z_NEAR;
         v.heading = steerHeadingToward(v.heading, 0, getVehicleTurnRate(v.kind) * clampedDt);
       }
-      if (v.x < 78) remainingVehicles.push(v);
+      if (v.x < 98) remainingVehicles.push(v);
     }
   }
   state.vehicles = remainingVehicles;

@@ -24,6 +24,13 @@ export interface StoreBuildResult {
   storeLight: THREE.PointLight;
 }
 
+export interface RestroomBuildResult {
+  group: THREE.Group;
+  restroomHitbox: THREE.Mesh;
+  restroomLight: THREE.PointLight;
+  sconceBulbMat: THREE.MeshStandardMaterial;
+}
+
 export interface RuralZoneBuildResult {
   group: THREE.Group;
   dispose: () => void;
@@ -119,35 +126,42 @@ export function buildPetrolBunkCanopy(textures: ProceduralTextureBundle): Canopy
     metalness: 0.86,
   });
 
-  // 1. Concrete forecourt slab (offset +0.05 above dirt ground to prevent Z-fighting)
-  const apron = new THREE.Mesh(new THREE.BoxGeometry(22.5, 0.16, 14.5), concreteMat);
-  apron.position.set(0, 0.08, 1.5);
+  // 1. Expansive 3x Concrete Forecourt Apron Slab (48m x 28m, covering bays, courtyard, store & restroom walkway)
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(48.0, 0.16, 28.0), concreteMat);
+  apron.position.set(0, 0.08, -0.5);
   apron.receiveShadow = true;
   group.add(apron);
 
-  // Subtle entrance concrete ramp skirts connecting forecourt to highway shoulder
-  const rampMat = concreteMat;
-  const rampFront = new THREE.Mesh(new THREE.BoxGeometry(22.5, 0.1, 2.4), rampMat);
-  rampFront.position.set(0, 0.04, 9.6);
-  rampFront.rotation.x = 0.035;
+  // Wide concrete entrance & exit ramp skirts connecting forecourt smoothly to highway shoulder
+  const rampFront = new THREE.Mesh(new THREE.BoxGeometry(46.0, 0.1, 3.2), concreteMat);
+  rampFront.position.set(0, 0.04, 14.9);
+  rampFront.rotation.x = 0.032;
   rampFront.receiveShadow = true;
   group.add(rampFront);
 
-  // 2. Raised concrete pump island curb
-  const island = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.24, 2.15), concreteMat);
-  island.position.set(0, 0.28, 2.2);
+  // Subtle painted parking bays & lane arrows in the spacious north courtyard
+  const lanePaintMat = new THREE.MeshStandardMaterial({ color: 0xe6e1d4, roughness: 0.85 });
+  for (const px of [-2.0, 1.5, 5.0, 8.5]) {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.02, 4.6), lanePaintMat);
+    stripe.position.set(px, 0.165, -10.8);
+    group.add(stripe);
+  }
+
+  // 2. Long Raised Concrete Pump Island Curb (20.4m wide for spacious 2-bay rig clearance)
+  const island = new THREE.Mesh(new THREE.BoxGeometry(20.4, 0.24, 2.35), concreteMat);
+  island.position.set(0, 0.28, 2.6);
   island.castShadow = true;
   island.receiveShadow = true;
   group.add(island);
 
   // Yellow painted curb trim strip
-  const curbTrim = new THREE.Mesh(new THREE.BoxGeometry(11.66, 0.08, 2.21), hazardYellowMat);
-  curbTrim.position.set(0, 0.22, 2.2);
+  const curbTrim = new THREE.Mesh(new THREE.BoxGeometry(20.46, 0.08, 2.41), hazardYellowMat);
+  curbTrim.position.set(0, 0.22, 2.6);
   group.add(curbTrim);
 
-  // 3. Protective hazard bollards at island ends
-  for (const bx of [-5.5, 5.5]) {
-    for (const bz of [1.5, 2.9]) {
+  // 3. Protective hazard bollards at island ends & center divider
+  for (const bx of [-9.8, -0.6, 0.6, 9.8]) {
+    for (const bz of [1.85, 3.35]) {
       const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.95, 10), hazardYellowMat);
       bollard.position.set(bx, 0.84, bz);
       bollard.castShadow = true;
@@ -158,102 +172,110 @@ export function buildPetrolBunkCanopy(textures: ProceduralTextureBundle): Canopy
     }
   }
 
-  // 4. Four structural steel canopy columns with bolted concrete plinths
+  // Air & Water free service tower at the center of the expanded pump island
+  const airBox = new THREE.Mesh(new THREE.BoxGeometry(0.56, 1.48, 0.44), fasciaOchreMat);
+  airBox.position.set(0, 1.14, 2.6);
+  airBox.castShadow = true;
+  const airGauge = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 12), chromeMat);
+  airGauge.rotation.x = Math.PI / 2;
+  airGauge.position.set(0, 1.56, 2.83);
+  group.add(airBox, airGauge);
+
+  // 4. Six Structural Steel Canopy Columns with Bolted Concrete Plinths
   const colPositions: ReadonlyArray<[number, number]> = [
-    [-4.9, 2.2],
-    [4.9, 2.2],
-    [-4.9, -1.6],
-    [4.9, -1.6],
+    [-9.2, 2.6],
+    [0.0, 2.6],
+    [9.2, 2.6],
+    [-9.2, -2.4],
+    [0.0, -2.4],
+    [9.2, -2.4],
   ];
   for (const [cx, cz] of colPositions) {
     const colGroup = new THREE.Group();
     colGroup.position.set(cx, 0.16, cz);
 
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.65, 0.72), concreteMat);
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.65, 0.76), concreteMat);
     plinth.position.y = 0.325;
     plinth.castShadow = true;
     plinth.receiveShadow = true;
     colGroup.add(plinth);
 
-    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.36, 4.9, 0.36), rustedSteelMat);
-    shaft.position.y = 2.95;
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.38, 5.2, 0.38), rustedSteelMat);
+    shaft.position.y = 3.1;
     shaft.castShadow = true;
     shaft.receiveShadow = true;
     colGroup.add(shaft);
 
-    // Fluted I-beam side flanges for architectural silhouette
-    const flangeA = new THREE.Mesh(new THREE.BoxGeometry(0.46, 4.85, 0.08), rustedSteelMat);
-    flangeA.position.set(0, 2.95, 0.18);
+    const flangeA = new THREE.Mesh(new THREE.BoxGeometry(0.48, 5.15, 0.08), rustedSteelMat);
+    flangeA.position.set(0, 3.1, 0.19);
     colGroup.add(flangeA);
     const flangeB = flangeA.clone();
-    flangeB.position.z = -0.18;
+    flangeB.position.z = -0.19;
     colGroup.add(flangeB);
 
-    // Top gusset bracket
-    const gusset = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.28, 0.82), fasciaRedMat);
-    gusset.position.y = 5.26;
+    const gusset = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.28, 0.88), fasciaRedMat);
+    gusset.position.y = 5.56;
     colGroup.add(gusset);
 
-    // Rain drainage pipe down rear columns
     if (cz < 0) {
-      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 5.2, 8), rustedSteelMat);
-      pipe.position.set(0.24, 2.6, -0.2);
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 5.5, 8), rustedSteelMat);
+      pipe.position.set(0.25, 2.75, -0.2);
       colGroup.add(pipe);
     }
 
     group.add(colGroup);
   }
 
-  // 5. Canopy Roof Structure (soffit + vermilion fascia + ochre livery band + corrugated deck)
-  const canopyCenterZ = 1.6;
-  const canopyY = 5.6;
+  // 5. Expansive Canopy Roof Structure (26.0m wide x 13.6m deep)
+  const canopyCenterZ = 2.0;
+  const canopyY = 5.9;
 
-  const soffit = new THREE.Mesh(new THREE.BoxGeometry(15.4, 0.18, 9.2), soffitMat);
+  const soffit = new THREE.Mesh(new THREE.BoxGeometry(25.6, 0.18, 13.2), soffitMat);
   soffit.position.set(0, canopyY, canopyCenterZ);
   soffit.castShadow = true;
   soffit.receiveShadow = true;
   group.add(soffit);
 
-  const fasciaMain = new THREE.Mesh(new THREE.BoxGeometry(15.8, 0.86, 9.6), fasciaRedMat);
-  fasciaMain.position.set(0, canopyY + 0.45, canopyCenterZ);
+  const fasciaMain = new THREE.Mesh(new THREE.BoxGeometry(26.2, 0.92, 13.8), fasciaRedMat);
+  fasciaMain.position.set(0, canopyY + 0.48, canopyCenterZ);
   fasciaMain.castShadow = true;
   group.add(fasciaMain);
 
-  const fasciaStripe = new THREE.Mesh(new THREE.BoxGeometry(15.9, 0.22, 9.7), fasciaOchreMat);
-  fasciaStripe.position.set(0, canopyY + 0.38, canopyCenterZ);
+  const fasciaStripe = new THREE.Mesh(new THREE.BoxGeometry(26.3, 0.24, 13.9), fasciaOchreMat);
+  fasciaStripe.position.set(0, canopyY + 0.4, canopyCenterZ);
   group.add(fasciaStripe);
 
-  const roofDeck = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.14, 9.3), roofMetalMat);
-  roofDeck.position.set(0, canopyY + 0.94, canopyCenterZ);
+  const roofDeck = new THREE.Mesh(new THREE.BoxGeometry(25.7, 0.14, 13.3), roofMetalMat);
+  roofDeck.position.set(0, canopyY + 1.0, canopyCenterZ);
   roofDeck.receiveShadow = true;
   group.add(roofDeck);
 
-  // 6. Recessed Fluorescent Bay Light Fixtures on canopy underside
+  // 6. Recessed Crisp Daylight-White Fluorescent Bay Light Fixtures on canopy underside
   const lightPositions: ReadonlyArray<[number, number]> = [
-    [-3.4, 3.6],
-    [3.4, 3.6],
-    [-3.4, -0.2],
-    [3.4, -0.2],
+    [-6.2, 5.2],
+    [6.2, 5.2],
+    [-6.2, -0.6],
+    [6.2, -0.6],
   ];
   for (let i = 0; i < lightPositions.length; i++) {
     const [lx, lz] = lightPositions[i];
-    const housing = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.1, 0.52), rustedSteelMat);
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.1, 0.62), rustedSteelMat);
     housing.position.set(lx, canopyY - 0.11, lz);
     group.add(housing);
 
     const tubeMat = new THREE.MeshStandardMaterial({
-      color: 0xfff1d6,
-      emissive: 0xffd599,
-      emissiveIntensity: i === 1 ? 1.6 : 2.1,
-      roughness: 0.25,
+      color: 0xf7fbff,
+      emissive: 0xeaf4ff,
+      emissiveIntensity: 0.45,
+      roughness: 0.22,
     });
     bayLightMats.push(tubeMat);
-    const tube = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.06, 0.34), tubeMat);
+    const tube = new THREE.Mesh(new THREE.BoxGeometry(2.95, 0.06, 0.42), tubeMat);
     tube.position.set(lx, canopyY - 0.16, lz);
     group.add(tube);
   }
 
-  // 7. Two Composite 10-Part Fuel Dispenser Pumps
+  // 7. Two Composite 10-Part Fuel Dispenser Pumps spaced 12.4m apart
   const pumpDisplayMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: textures.pumpDisplayMap,
@@ -263,10 +285,10 @@ export function buildPetrolBunkCanopy(textures: ProceduralTextureBundle): Canopy
     roughness: 0.32,
   });
 
-  const pumpPositionsX = [-2.8, 2.8];
+  const pumpPositionsX = [-6.2, 6.2];
   pumpPositionsX.forEach((px, idx) => {
     const pump = new THREE.Group();
-    pump.position.set(px, 0.4, 2.2);
+    pump.position.set(px, 0.4, 2.6);
 
     // 1. Stepped steel base plinth
     const base = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.22, 0.72), rustedSteelMat);
@@ -346,18 +368,18 @@ export function buildPetrolBunkCanopy(textures: ProceduralTextureBundle): Canopy
     group.add(pump);
   });
 
-  // Ground contact shadow under canopy island
+  // Ground contact shadow under expanded canopy island
   const islandShadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(14, 4.4),
+    new THREE.PlaneGeometry(23.5, 5.2),
     new THREE.MeshBasicMaterial({
       map: textures.contactShadowMap,
       transparent: true,
       depthWrite: false,
-      opacity: 0.36,
+      opacity: 0.3,
     }),
   );
   islandShadow.rotation.x = -Math.PI / 2;
-  islandShadow.position.set(0, 0.175, 2.2);
+  islandShadow.position.set(0, 0.175, 2.6);
   group.add(islandShadow);
 
   return { group, bayLightMats, pumpHitboxes, hoseMeshes };
@@ -365,14 +387,12 @@ export function buildPetrolBunkCanopy(textures: ProceduralTextureBundle): Canopy
 
 /**
  * Builds the genuinely ENTERABLE Roadside Convenience Store ("Highway Mart & Spares"):
- * - Open 2.5m doorway with solid framed jambs so the player and customers walk right inside!
- * - Transparent glazed windows, interior tiled floor, service counter & cash register.
- * - 3 distinct physical 3D shelf displays (Snacks & Chai, Engine Oil, Spare Parts) with clickable hitboxes.
- * - Cutaway roof/awning group that smoothly hides when the player enters the store interior.
+ * Positioned spaciously at (-11.0, 0, -15.6) on the 3x station grounds with wide open doorway,
+ * transparent storefront glass, interior tiled floor, 3 physical shelves, checkout counter, and cutaway roof.
  */
 export function buildConvenienceStore(textures: ProceduralTextureBundle): StoreBuildResult {
   const group = new THREE.Group();
-  group.position.set(-4.2, 0, -9.0);
+  group.position.set(-11.0, 0, -15.6);
 
   const roofCutawayGroup = new THREE.Group();
   const shelfHitboxes: THREE.Mesh[] = [];
@@ -441,87 +461,81 @@ export function buildConvenienceStore(textures: ProceduralTextureBundle): StoreB
     roughness: 0.78,
   });
 
-  // 1. Concrete foundation plinth + clean interior tiled floor
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(13.4, 0.24, 7.6), concreteMat);
+  // 1. Concrete foundation plinth + clean interior tiled floor (14.4m x 6.8m store)
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(15.6, 0.24, 8.8), concreteMat);
   plinth.position.set(0, 0.12, 0.4);
   plinth.receiveShadow = true;
   group.add(plinth);
 
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(11.8, 5.5), interiorFloorMat);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(14.0, 6.4), interiorFloorMat);
   floor.rotation.x = -Math.PI / 2;
-  floor.position.set(0, 0.26, -0.35);
+  floor.position.set(0, 0.26, -0.1);
   floor.receiveShadow = true;
   group.add(floor);
 
   // 2. Hollow Enterable Exterior + Interior Room Walls
-  const wallH = 3.7;
+  const wallH = 3.9;
   const wallY = 0.24 + wallH * 0.5;
-  // Back wall (z = -3.1 local => world -12.1)
-  const backWall = new THREE.Mesh(new THREE.BoxGeometry(12.2, wallH, 0.28), stuccoMat);
-  backWall.position.set(0, wallY, -3.15);
+  // Back wall (z = -3.4 local => world -19.0)
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(14.4, wallH, 0.28), stuccoMat);
+  backWall.position.set(0, wallY, -3.4);
   backWall.castShadow = true;
   backWall.receiveShadow = true;
   group.add(backWall);
 
   // Interior light back paneling
-  const backInner = new THREE.Mesh(new THREE.PlaneGeometry(11.8, wallH - 0.1), interiorWallMat);
-  backInner.position.set(0, wallY, -2.99);
+  const backInner = new THREE.Mesh(new THREE.PlaneGeometry(14.0, wallH - 0.1), interiorWallMat);
+  backInner.position.set(0, wallY, -3.24);
   group.add(backInner);
 
-  // Left & Right side walls (x = ±6.0 local => world -10.2 / +1.8)
-  for (const sx of [-6.0, 6.0]) {
-    const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.28, wallH, 5.9), stuccoMat);
-    sideWall.position.set(sx, wallY, -0.3);
+  // Left & Right side walls (x = ±7.1 local => world -18.1 / -3.9)
+  for (const sx of [-7.1, 7.1]) {
+    const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.28, wallH, 6.8), stuccoMat);
+    sideWall.position.set(sx, wallY, 0.0);
     sideWall.castShadow = true;
     sideWall.receiveShadow = true;
     group.add(sideWall);
   }
 
-  // Front wall (z = +2.55 local => world -6.45) split cleanly around the 2.5m OPEN DOORWAY at x = 0!
-  // Left & right low knee walls + window pillars + glass panes
+  // Front wall (z = +3.35 local => world -12.25) split cleanly around the 2.9m OPEN DOORWAY at x = 0!
   for (const side of [-1, 1]) {
-    const segCenterX = side * 3.62;
-    const segW = 4.75;
-    // Lower knee wall beneath storefront window
+    const segCenterX = side * 4.25;
+    const segW = 5.6;
     const knee = new THREE.Mesh(new THREE.BoxGeometry(segW, 1.08, 0.26), stuccoMat);
-    knee.position.set(segCenterX, 0.78, 2.55);
+    knee.position.set(segCenterX, 0.78, 3.35);
     knee.castShadow = true;
     knee.receiveShadow = true;
     group.add(knee);
 
-    // Upper lintel above storefront window (hides with roof cutaway so interior view stays wide open)
-    const header = new THREE.Mesh(new THREE.BoxGeometry(segW, 0.9, 0.26), stuccoMat);
-    header.position.set(segCenterX, 3.48, 2.55);
+    const header = new THREE.Mesh(new THREE.BoxGeometry(segW, 0.96, 0.26), stuccoMat);
+    header.position.set(segCenterX, 3.62, 3.35);
     roofCutawayGroup.add(header);
 
-    // Corner/doorway jambs
     const outerPillar = new THREE.Mesh(new THREE.BoxGeometry(0.24, wallH, 0.28), darkTrimMat);
-    outerPillar.position.set(side * 5.92, wallY, 2.55);
+    outerPillar.position.set(side * 7.0, wallY, 3.35);
     group.add(outerPillar);
 
-    const doorJamb = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.75, 0.3), darkTrimMat);
-    doorJamb.position.set(side * 1.28, 1.62, 2.55);
+    const doorJamb = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.9, 0.3), darkTrimMat);
+    doorJamb.position.set(side * 1.48, 1.68, 3.35);
     group.add(doorJamb);
 
-    // Transparent glass storefront window so interior shelves & customers are visible from outside!
-    const windowGlass = new THREE.Mesh(new THREE.PlaneGeometry(segW - 0.3, 1.75), clearWindowMat);
-    windowGlass.position.set(segCenterX, 2.18, 2.55);
+    const windowGlass = new THREE.Mesh(new THREE.PlaneGeometry(segW - 0.3, 1.85), clearWindowMat);
+    windowGlass.position.set(segCenterX, 2.22, 3.35);
     group.add(windowGlass);
   }
 
-  // Doorway overhead lintel + propped-open glass door leaf
-  const doorHeader = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.96, 0.28), stuccoMat);
-  doorHeader.position.set(0, 3.46, 2.55);
+  const doorHeader = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.02, 0.28), stuccoMat);
+  doorHeader.position.set(0, 3.6, 3.35);
   roofCutawayGroup.add(doorHeader);
 
-  const openDoorLeaf = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.35, 0.08), darkTrimMat);
-  openDoorLeaf.position.set(1.36, 1.44, 1.98);
+  const openDoorLeaf = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.45, 0.08), darkTrimMat);
+  openDoorLeaf.position.set(1.56, 1.5, 2.75);
   openDoorLeaf.rotation.y = Math.PI * 0.42;
   group.add(openDoorLeaf);
 
   // 3. INTERIOR FURNISHINGS: 3 Distinct Physical 3D Product Shelves along back wall
   // Local coordinates map directly to world STORE_SHELVES:
-  // snacks: x = -4.1 (world -8.3), oil: x = 0.0 (world -4.2), parts: x = +4.1 (world -0.1)
+  // snacks: x = -4.6 (world -15.6), oil: x = 0.0 (world -11.0), parts: x = +4.6 (world -6.4)
   const shelfSpecs: ReadonlyArray<{
     category: 'snacks' | 'oil' | 'parts';
     localX: number;
@@ -530,7 +544,7 @@ export function buildConvenienceStore(textures: ProceduralTextureBundle): StoreB
   }> = [
     {
       category: 'snacks',
-      localX: -4.1,
+      localX: -4.6,
       frameColor: 0x6b472b,
       productColors: [0xe69f38, 0xd45b2c, 0x5aa6c4, 0xe8c75a],
     },
@@ -542,7 +556,7 @@ export function buildConvenienceStore(textures: ProceduralTextureBundle): StoreB
     },
     {
       category: 'parts',
-      localX: 4.1,
+      localX: 4.6,
       frameColor: 0x3c444d,
       productColors: [0x262524, 0x9e8c76, 0xc97b36, 0x6b8aa3],
     },
@@ -550,7 +564,7 @@ export function buildConvenienceStore(textures: ProceduralTextureBundle): StoreB
 
   for (const spec of shelfSpecs) {
     const rack = new THREE.Group();
-    rack.position.set(spec.localX, 0.26, -2.42);
+    rack.position.set(spec.localX, 0.26, -2.65);
 
     const frameMat = new THREE.MeshStandardMaterial({
       color: spec.frameColor,
@@ -645,26 +659,26 @@ export function buildConvenienceStore(textures: ProceduralTextureBundle): StoreB
   group.add(chaiUrn);
 
   // 5. Cutaway Roof, Parapet, Veranda Awning, Storefront Sign, Water Tank & AC Box
-  const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(12.3, 0.24, 6.0), stuccoMat);
-  roofSlab.position.set(0, 4.02, -0.35);
+  const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(14.6, 0.24, 7.0), stuccoMat);
+  roofSlab.position.set(0, 4.22, -0.05);
   roofSlab.castShadow = true;
   roofCutawayGroup.add(roofSlab);
 
-  const parapet = new THREE.Mesh(new THREE.BoxGeometry(12.5, 0.34, 6.1), darkTrimMat);
-  parapet.position.set(0, 4.24, -0.35);
+  const parapet = new THREE.Mesh(new THREE.BoxGeometry(14.8, 0.34, 7.1), darkTrimMat);
+  parapet.position.set(0, 4.44, -0.05);
   parapet.castShadow = true;
   roofCutawayGroup.add(parapet);
 
-  const veranda = new THREE.Mesh(new THREE.BoxGeometry(12.8, 0.12, 2.65), metalRoofMat);
-  veranda.position.set(0, 3.24, 3.65);
+  const veranda = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.12, 2.95), metalRoofMat);
+  veranda.position.set(0, 3.44, 4.65);
   veranda.rotation.x = 0.14;
   veranda.castShadow = true;
   veranda.receiveShadow = true;
   roofCutawayGroup.add(veranda);
 
-  for (const px of [-5.8, -2.2, 2.2, 5.8]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 2.86, 8), darkTrimMat);
-    post.position.set(px, 1.66, 4.75);
+  for (const px of [-6.9, -2.5, 2.5, 6.9]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 3.06, 8), darkTrimMat);
+    post.position.set(px, 1.76, 5.9);
     post.castShadow = true;
     roofCutawayGroup.add(post);
   }
@@ -672,22 +686,22 @@ export function buildConvenienceStore(textures: ProceduralTextureBundle): StoreB
   const signMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: textures.storeSignMap,
-    emissive: 0xffa04d,
+    emissive: 0xffd7a8,
     emissiveMap: textures.storeSignMap,
-    emissiveIntensity: 0.45,
+    emissiveIntensity: 0.25,
     roughness: 0.42,
   });
-  const storeSign = new THREE.Mesh(new THREE.BoxGeometry(9.6, 1.25, 0.2), signMat);
-  storeSign.position.set(0, 3.92, 2.75);
+  const storeSign = new THREE.Mesh(new THREE.BoxGeometry(10.8, 1.32, 0.2), signMat);
+  storeSign.position.set(0, 4.15, 3.55);
   storeSign.castShadow = true;
   roofCutawayGroup.add(storeSign);
 
   const tankStand = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.72, 1.5), darkTrimMat);
-  tankStand.position.set(3.8, 4.72, -1.2);
+  tankStand.position.set(4.6, 4.92, -1.2);
   roofCutawayGroup.add(tankStand);
   const tankMat = new THREE.MeshStandardMaterial({ color: 0x3b4952, roughness: 0.7, metalness: 0.38 });
   const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.78, 1.48, 14), tankMat);
-  tank.position.set(3.8, 5.72, -1.2);
+  tank.position.set(4.6, 5.92, -1.2);
   tank.castShadow = true;
   roofCutawayGroup.add(tank);
 
@@ -695,18 +709,18 @@ export function buildConvenienceStore(textures: ProceduralTextureBundle): StoreB
     new THREE.BoxGeometry(1.15, 0.78, 0.56),
     new THREE.MeshStandardMaterial({ color: 0x9b9286, roughness: 0.72, metalness: 0.3 }),
   );
-  acBox.position.set(-4.1, 4.78, 0.6);
+  acBox.position.set(-4.8, 4.98, 0.6);
   acBox.castShadow = true;
   roofCutawayGroup.add(acBox);
 
   group.add(roofCutawayGroup);
 
-  // 6. Roadside oil drums & stacked worn tires outside right flank of store
+  // 6. Roadside oil drums & stacked worn tires outside left flank of store
   const drumColors = [0x8f3320, 0x37525e, 0x9c6e29];
   const drumCoords: ReadonlyArray<[number, number, number]> = [
-    [6.7, 0.52, 1.6],
-    [7.45, 0.52, 1.15],
-    [6.95, 0.52, 0.45],
+    [-8.1, 0.52, 1.6],
+    [-8.85, 0.52, 1.15],
+    [-8.35, 0.52, 0.45],
   ];
   drumCoords.forEach(([dx, dy, dz], i) => {
     const drumMat = new THREE.MeshStandardMaterial({
@@ -728,22 +742,22 @@ export function buildConvenienceStore(textures: ProceduralTextureBundle): StoreB
   for (let t = 0; t < 3; t++) {
     const tire = new THREE.Mesh(tireGeo, tireMat);
     tire.rotation.x = Math.PI / 2;
-    tire.position.set(6.95 + (t % 2) * 0.06, 0.14 + t * 0.25, 2.75);
+    tire.position.set(-8.35 + (t % 2) * 0.06, 0.14 + t * 0.25, 2.75);
     tire.castShadow = true;
     group.add(tire);
   }
 
-  // Warm interior fluorescent overhead illumination (lights both the inside room & spills out doorway)
-  const storeLight = new THREE.PointLight(0xffcb85, 13.5, 19, 1.5);
-  storeLight.position.set(0, 3.1, -0.5);
+  // Interior overhead illumination (brightens at dusk/night & when inside store)
+  const storeLight = new THREE.PointLight(0xfff1dc, 10.0, 22, 1.5);
+  storeLight.position.set(0, 3.3, -0.3);
   group.add(storeLight);
 
-  // Exterior doorway click hitbox (walks player straight inside when outside)
+  // Exterior doorway click hitbox
   const storeHitbox = new THREE.Mesh(
-    new THREE.BoxGeometry(3.2, 3.2, 1.6),
+    new THREE.BoxGeometry(3.4, 3.4, 1.8),
     new THREE.MeshBasicMaterial({ visible: false }),
   );
-  storeHitbox.position.set(0, 1.6, 3.1);
+  storeHitbox.position.set(0, 1.7, 3.8);
   storeHitbox.userData = { interactType: 'door_in' };
   group.add(storeHitbox);
 
@@ -751,13 +765,257 @@ export function buildConvenienceStore(textures: ProceduralTextureBundle): StoreB
 }
 
 /**
+ * Builds the standalone Outdoor Restroom Building on the east wing of the enlarged station grounds,
+ * complete with concrete walkway, twin Men/Women paneled doors, weathered RESTROOMS sign,
+ * exterior handwash basin & chrome faucet, night wall sconce lamp, and rest-area benches.
+ */
+export function buildOutdoorRestroom(textures: ProceduralTextureBundle): RestroomBuildResult {
+  const group = new THREE.Group();
+  group.position.set(15.5, 0, -14.8);
+
+  const stuccoMat = new THREE.MeshStandardMaterial({
+    color: 0xf4efe6,
+    map: textures.stuccoMap,
+    bumpMap: textures.stuccoBump,
+    bumpScale: 0.065,
+    roughness: 0.88,
+    metalness: 0.03,
+  });
+
+  const concreteMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: textures.concreteMap,
+    roughness: 0.9,
+    metalness: 0.03,
+  });
+
+  const metalRoofMat = new THREE.MeshStandardMaterial({
+    color: 0xd9dde0,
+    map: textures.corrugatedMap,
+    bumpMap: textures.corrugatedBump,
+    bumpScale: 0.08,
+    roughness: 0.65,
+    metalness: 0.45,
+  });
+
+  const doorWoodMat = new THREE.MeshStandardMaterial({
+    color: 0x6b4b35,
+    map: textures.woodPlankMap,
+    bumpMap: textures.woodPlankBump,
+    bumpScale: 0.045,
+    roughness: 0.78,
+  });
+
+  const darkTrimMat = new THREE.MeshStandardMaterial({
+    color: 0x35393e,
+    roughness: 0.72,
+    metalness: 0.36,
+  });
+
+  const ceramicMat = new THREE.MeshStandardMaterial({
+    color: 0xf4f6f8,
+    roughness: 0.22,
+    metalness: 0.05,
+  });
+
+  const chromeMat = new THREE.MeshStandardMaterial({
+    color: 0xd0d4d8,
+    roughness: 0.2,
+    metalness: 0.88,
+  });
+
+  // 1. Concrete Foundation Pad + Connecting Courtyard Walkway Strip toward Highway Mart
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.24, 6.8), concreteMat);
+  plinth.position.set(0, 0.12, 0.4);
+  plinth.receiveShadow = true;
+  group.add(plinth);
+
+  // Connecting sidewalk strip heading west toward Highway Mart
+  const walkway = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.14, 2.4), concreteMat);
+  walkway.position.set(-12.2, 0.09, 2.6);
+  walkway.receiveShadow = true;
+  group.add(walkway);
+
+  // Two wooden traveler benches along the courtyard walkway
+  for (const bx of [-10.5, -6.5]) {
+    const bench = new THREE.Group();
+    bench.position.set(bx, 0.16, 1.8);
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.09, 0.56), doorWoodMat);
+    seat.position.y = 0.48;
+    seat.castShadow = true;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.42, 0.08), doorWoodMat);
+    back.position.set(0, 0.8, -0.24);
+    back.rotation.x = -0.14;
+    back.castShadow = true;
+    for (const lx of [-0.85, 0.85]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.48, 0.48), darkTrimMat);
+      leg.position.set(lx, 0.24, 0);
+      bench.add(leg);
+    }
+    bench.add(seat, back);
+    group.add(bench);
+  }
+
+  // 2. Main Restroom Building Block (8.4m wide x 3.5m tall x 5.2m deep)
+  const body = new THREE.Mesh(new THREE.BoxGeometry(8.4, 3.45, 5.2), stuccoMat);
+  body.position.set(0, 1.96, -0.2);
+  body.castShadow = true;
+  body.receiveShadow = true;
+  group.add(body);
+
+  // Lower stone-grey splash wainscot band around exterior base
+  const wainscot = new THREE.Mesh(
+    new THREE.BoxGeometry(8.48, 0.92, 5.28),
+    new THREE.MeshStandardMaterial({ color: 0x6b7075, roughness: 0.88 }),
+  );
+  wainscot.position.set(0, 0.7, -0.2);
+  group.add(wainscot);
+
+  // Sloped corrugated roof with generous front awning overhang + eaves
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.16, 7.2), metalRoofMat);
+  roof.position.set(0, 3.82, 0.3);
+  roof.rotation.x = 0.08;
+  roof.castShadow = true;
+  roof.receiveShadow = true;
+  group.add(roof);
+
+  // Roof support posts flanking front apron
+  for (const px of [-4.2, 4.2]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 3.38, 8), darkTrimMat);
+    post.position.set(px, 1.92, 3.45);
+    post.castShadow = true;
+    group.add(post);
+  }
+
+  // Rooftop ventilation stacks
+  for (const vx of [-2.0, 2.0]) {
+    const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.72, 10), darkTrimMat);
+    vent.position.set(vx, 4.18, -1.3);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.18, 10), darkTrimMat);
+    cap.position.y = 0.42;
+    vent.add(cap);
+    group.add(vent);
+  }
+
+  // 3. Painted "RESTROOMS" Fascia Sign above doors
+  const signMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: textures.restroomSignMap,
+    emissive: 0xdce8f2,
+    emissiveMap: textures.restroomSignMap,
+    emissiveIntensity: 0.22,
+    roughness: 0.45,
+  });
+  const signBoard = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.96, 0.16), signMat);
+  signBoard.position.set(0, 3.24, 2.48);
+  signBoard.castShadow = true;
+  group.add(signBoard);
+
+  // 4. Twin Men & Women Recessed Doors with Frame, Brass Handles, and Colored Plaques
+  const doorSpecs: ReadonlyArray<{ x: number; badgeHex: number }> = [
+    { x: -2.25, badgeHex: 0x3a6fa3 }, // Men
+    { x: 2.25, badgeHex: 0xb84c5e },  // Women
+  ];
+  for (const ds of doorSpecs) {
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.32, 2.32, 0.14), darkTrimMat);
+    frame.position.set(ds.x, 1.4, 2.4);
+    group.add(frame);
+
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.14, 2.2, 0.08), doorWoodMat);
+    door.position.set(ds.x, 1.36, 2.44);
+    door.castShadow = true;
+    group.add(door);
+
+    const handle = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), chromeMat);
+    handle.position.set(ds.x + 0.42, 1.24, 2.52);
+    group.add(handle);
+
+    const plaque = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.36, 0.04),
+      new THREE.MeshStandardMaterial({ color: ds.badgeHex, roughness: 0.4 }),
+    );
+    plaque.position.set(ds.x, 1.88, 2.5);
+    group.add(plaque);
+
+    // High frosted privacy louver window beside each door
+    const louver = new THREE.Mesh(
+      new THREE.BoxGeometry(0.75, 0.48, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0xbfd0db, roughness: 0.3, metalness: 0.1 }),
+    );
+    louver.position.set(ds.x + (ds.x < 0 ? -1.35 : 1.35), 2.35, 2.42);
+    group.add(louver);
+  }
+
+  // 5. Center Exterior Ceramic Handwash Basin, Mirror, Chrome Tap & Drain Pipe
+  const basin = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.24, 0.52), ceramicMat);
+  basin.position.set(0, 1.08, 2.66);
+  basin.castShadow = true;
+  group.add(basin);
+
+  const drainPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.85, 8), darkTrimMat);
+  drainPipe.position.set(0, 0.62, 2.62);
+  group.add(drainPipe);
+
+  const faucet = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.028, 0.24, 8), chromeMat);
+  faucet.rotation.x = Math.PI / 2;
+  faucet.position.set(0, 1.3, 2.52);
+  group.add(faucet);
+
+  const mirror = new THREE.Mesh(
+    new THREE.BoxGeometry(0.76, 0.92, 0.04),
+    new THREE.MeshStandardMaterial({ color: 0xcfe0ec, roughness: 0.1, metalness: 0.85 }),
+  );
+  mirror.position.set(0, 1.92, 2.43);
+  group.add(mirror);
+
+  // Roadside trash bin beside the restroom
+  const bin = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.28, 0.24, 0.78, 12),
+    new THREE.MeshStandardMaterial({ color: 0x3b4d3e, roughness: 0.75, metalness: 0.25 }),
+  );
+  bin.position.set(-4.65, 0.62, 2.8);
+  bin.castShadow = true;
+  group.add(bin);
+
+  // 6. Exterior Wall Sconce Light (automatically lights up softly at dusk & brightly at night)
+  const sconceHousing = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.22), darkTrimMat);
+  sconceHousing.position.set(0, 2.68, 2.52);
+  group.add(sconceHousing);
+
+  const sconceBulbMat = new THREE.MeshStandardMaterial({
+    color: 0xfff8eb,
+    emissive: 0xffe4b8,
+    emissiveIntensity: 0.35,
+    roughness: 0.2,
+  });
+  const sconceBulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), sconceBulbMat);
+  sconceBulb.position.set(0, 2.58, 2.56);
+  group.add(sconceBulb);
+
+  const restroomLight = new THREE.PointLight(0xfff0d4, 2.5, 18, 1.5);
+  restroomLight.position.set(0, 2.5, 3.2);
+  group.add(restroomLight);
+
+  // 7. Clickable hitbox for maintaining / cleaning the outdoor restroom
+  const restroomHitbox = new THREE.Mesh(
+    new THREE.BoxGeometry(8.8, 3.6, 5.6),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
+  restroomHitbox.position.set(0, 1.8, 0.2);
+  restroomHitbox.userData = { interactType: 'restroom' };
+  group.add(restroomHitbox);
+
+  return { group, restroomHitbox, restroomLight, sconceBulbMat };
+}
+
+/**
  * Builds the tall Roadside Pylon Signboard (iconic tall landmark silhouette)
- * with animated flickering fluorescent/neon panels.
+ * placed prominently on the eastern exit of the 3x station grounds.
  */
 export function buildPylonSign(textures: ProceduralTextureBundle): PylonBuildResult {
   const group = new THREE.Group();
-  group.position.set(12.8, 0, 8.2);
-  group.rotation.y = -0.32;
+  group.position.set(24.5, 0, 11.8);
+  group.rotation.y = -0.3;
 
   const steelMat = new THREE.MeshStandardMaterial({
     color: 0x473a33,
@@ -849,16 +1107,16 @@ export function buildRuralZoneEnvironment(
   const disposables: Array<{ dispose: () => void }> = [];
   const rand = makeSeededRand(zone.id === 'mile44' ? 4409 : zone.id === 'mile78' ? 7817 : 11233);
 
-  // 1. Expansive Rural Terrain Ground (photorealistic seamless red-earth soil, bright zone tint so albedo is never darkened)
+  // 1. Expansive Rural Terrain Ground (sunlit natural gravel & dry meadow)
   const zoneSoilTint =
-    zone.id === 'mile44' ? 0xffffff : zone.id === 'mile78' ? 0xffead6 : 0xe8ded4;
-  const groundGeo = new THREE.PlaneGeometry(280, 280, 1, 1);
+    zone.id === 'mile44' ? 0xffffff : zone.id === 'mile78' ? 0xf6f0e6 : 0xf4f4f0;
+  const groundGeo = new THREE.PlaneGeometry(380, 380, 1, 1);
   const groundMat = new THREE.MeshStandardMaterial({
     color: zoneSoilTint,
     map: textures.dirtMap,
     bumpMap: textures.dirtBump,
-    bumpScale: 0.16,
-    roughness: 0.95,
+    bumpScale: 0.14,
+    roughness: 0.94,
     metalness: 0.02,
   });
   disposables.push(groundGeo, groundMat);
@@ -867,32 +1125,32 @@ export function buildRuralZoneEnvironment(
   ground.receiveShadow = true;
   group.add(ground);
 
-  // 2. Weathered Two-Lane Rural Highway (offset +0.03 above dirt)
-  const roadGeo = new THREE.PlaneGeometry(240, 11.2, 1, 1);
+  // 2. Weathered Two-Lane Rural Highway (offset +0.03 above ground, shifted to z = 21.4 for 3x apron)
+  const roadGeo = new THREE.PlaneGeometry(340, 12.6, 1, 1);
   const roadMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: textures.asphaltMap,
     bumpMap: textures.asphaltBump,
     bumpScale: 0.075,
     roughnessMap: textures.asphaltRoughness,
-    roughness: 0.92,
-    metalness: 0.05,
+    roughness: 0.9,
+    metalness: 0.04,
   });
   disposables.push(roadGeo, roadMat);
   const highway = new THREE.Mesh(roadGeo, roadMat);
   highway.rotation.x = -Math.PI / 2;
-  highway.position.set(0, 0.03, 16.2);
+  highway.position.set(0, 0.03, 21.4);
   highway.receiveShadow = true;
   group.add(highway);
 
-  // 3. Distant Natural Mesa & Scrub Hill Perimeter Ring (textured with earth/rock relief)
-  const mesaGeo = new THREE.CylinderGeometry(8.5, 19, 1, 12);
+  // 3. Distant Natural Ridge & Scrub Hill Perimeter Ring
+  const mesaGeo = new THREE.CylinderGeometry(10.5, 22, 1, 12);
   const mesaMat = new THREE.MeshStandardMaterial({
     color: zoneSoilTint,
     map: textures.dirtMap,
     bumpMap: textures.dirtBump,
-    bumpScale: 0.2,
-    roughness: 0.96,
+    bumpScale: 0.18,
+    roughness: 0.95,
     metalness: 0.02,
   });
   disposables.push(mesaGeo, mesaMat);
@@ -903,24 +1161,23 @@ export function buildRuralZoneEnvironment(
   const col = new THREE.Color();
   for (let i = 0; i < mesaCount; i++) {
     const angle = (i / mesaCount) * Math.PI * 2 + (rand() - 0.5) * 0.14;
-    // Keep highway corridor along ±X open
-    const dist = 102 + rand() * 36;
+    const dist = 128 + rand() * 42;
     const mx = Math.cos(angle) * dist;
     const mz = Math.sin(angle) * dist;
-    if (Math.abs(mz - 16.2) < 20) {
+    if (Math.abs(mz - 21.4) < 24) {
       dummy.scale.set(0.001, 0.001, 0.001);
       dummy.position.set(mx, -5, mz);
     } else {
-      const h = (5.0 + rand() * 8.5) * zone.mesaHeightScale;
-      const sx = 1.4 + rand() * 2.1;
-      const sz = 1.2 + rand() * 1.9;
+      const h = (5.5 + rand() * 9.0) * zone.mesaHeightScale;
+      const sx = 1.6 + rand() * 2.2;
+      const sz = 1.4 + rand() * 2.0;
       dummy.position.set(mx, h * 0.44, mz);
       dummy.rotation.set(0, rand() * Math.PI, 0);
       dummy.scale.set(sx, h, sz);
     }
     dummy.updateMatrix();
     mesaInst.setMatrixAt(i, dummy.matrix);
-    col.setHex(0xdcc6b4).offsetHSL((rand() - 0.5) * 0.02, -0.04, (rand() - 0.5) * 0.08);
+    col.setHex(0xd4d0c5).offsetHSL((rand() - 0.5) * 0.02, -0.05, (rand() - 0.5) * 0.06);
     mesaInst.setColorAt(i, col);
   }
   mesaInst.instanceMatrix.needsUpdate = true;
@@ -928,7 +1185,7 @@ export function buildRuralZoneEnvironment(
   mesaInst.computeBoundingSphere();
   group.add(mesaInst);
 
-  // 3b. Rusty Highway Guard Reflector Posts along far shoulder
+  // 3b. Highway Guard Reflector Posts along far shoulder (z = 28.4)
   const refPostGeo = new THREE.BoxGeometry(0.14, 0.92, 0.14);
   const refPostMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -939,22 +1196,22 @@ export function buildRuralZoneEnvironment(
   const refCapMat = new THREE.MeshStandardMaterial({
     color: 0xe66a2e,
     emissive: 0xd9561a,
-    emissiveIntensity: 0.55,
+    emissiveIntensity: 0.45,
     roughness: 0.35,
   });
   const refCapGeo = new THREE.BoxGeometry(0.16, 0.14, 0.16);
   disposables.push(refPostGeo, refPostMat, refCapGeo, refCapMat);
-  for (let rx = -66; rx <= 66; rx += 11) {
+  for (let rx = -96; rx <= 96; rx += 12) {
     const rPost = new THREE.Mesh(refPostGeo, refPostMat);
-    rPost.position.set(rx, 0.44, 22.1);
-    rPost.rotation.z = (rand() - 0.5) * 0.08;
+    rPost.position.set(rx, 0.44, 28.4);
+    rPost.rotation.z = (rand() - 0.5) * 0.06;
     const rCap = new THREE.Mesh(refCapGeo, refCapMat);
     rCap.position.y = 0.32;
     rPost.add(rCap);
     group.add(rPost);
   }
 
-  // 4. Rural Utility Power Poles (weathered wood grain) + Sagging Overhead Cables along highway edge
+  // 4. Rural Utility Power Poles + Sagging Overhead Cables cleanly behind expanded buildings (z = -28.5)
   const poleWoodMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: textures.woodPlankMap,
@@ -963,21 +1220,21 @@ export function buildRuralZoneEnvironment(
     roughness: 0.92,
     metalness: 0.04,
   });
-  const wireMat = new THREE.MeshBasicMaterial({ color: 0x1a1512 });
-  const poleGeo = new THREE.CylinderGeometry(0.11, 0.15, 8.6, 8);
+  const wireMat = new THREE.MeshBasicMaterial({ color: 0x22201e });
+  const poleGeo = new THREE.CylinderGeometry(0.11, 0.15, 8.8, 8);
   const crossArmGeo = new THREE.BoxGeometry(0.14, 0.14, 1.85);
   disposables.push(poleWoodMat, wireMat, poleGeo, crossArmGeo);
 
-  const poleXs = [-78, -52, -26, 0, 26, 52, 78];
-  const poleZ = -19.5;
+  const poleXs = [-112, -80, -48, -16, 16, 48, 80, 112];
+  const poleZ = -28.5;
   for (let i = 0; i < poleXs.length; i++) {
     const px = poleXs[i];
     const pole = new THREE.Mesh(poleGeo, poleWoodMat);
-    pole.position.set(px, 4.2, poleZ);
-    pole.rotation.z = (rand() - 0.5) * 0.05;
+    pole.position.set(px, 4.3, poleZ);
+    pole.rotation.z = (rand() - 0.5) * 0.04;
     pole.castShadow = true;
     const arm = new THREE.Mesh(crossArmGeo, poleWoodMat);
-    arm.position.set(0, 3.6, 0);
+    arm.position.set(0, 3.65, 0);
     pole.add(arm);
     group.add(pole);
 
@@ -985,9 +1242,9 @@ export function buildRuralZoneEnvironment(
       const nextX = poleXs[i + 1];
       for (const zOff of [-0.72, 0.72]) {
         const curve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(px, 7.8, poleZ + zOff),
-          new THREE.Vector3((px + nextX) * 0.5, 6.85, poleZ + zOff),
-          new THREE.Vector3(nextX, 7.8, poleZ + zOff),
+          new THREE.Vector3(px, 7.95, poleZ + zOff),
+          new THREE.Vector3((px + nextX) * 0.5, 6.95, poleZ + zOff),
+          new THREE.Vector3(nextX, 7.95, poleZ + zOff),
         ]);
         const wireGeo = new THREE.TubeGeometry(curve, 10, 0.02, 4, false);
         disposables.push(wireGeo);
@@ -996,7 +1253,7 @@ export function buildRuralZoneEnvironment(
     }
   }
 
-  // 5. Old Weathered Rural Road Signs & Concrete Kilometer Milestone
+  // 5. Old Weathered Rural Road Signs & Concrete Kilometer Milestone flanking expanded apron
   const postMat = new THREE.MeshStandardMaterial({ color: 0x625850, roughness: 0.7, metalness: 0.55 });
   const signCurveMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -1012,10 +1269,9 @@ export function buildRuralZoneEnvironment(
   });
   disposables.push(postMat, signCurveMat, signKmMat);
 
-  // Tilted rusty "FUEL / SLOW DOWN" sign left of apron
   const leftSign = new THREE.Group();
-  leftSign.position.set(-16.2, 0, 10.4);
-  leftSign.rotation.set(0.04, 0.22, -0.07);
+  leftSign.position.set(-28.5, 0, 14.2);
+  leftSign.rotation.set(0.03, 0.22, -0.05);
   const sPost = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 2.7, 8), postMat);
   sPost.position.y = 1.35;
   sPost.castShadow = true;
@@ -1025,32 +1281,29 @@ export function buildRuralZoneEnvironment(
   leftSign.add(sPost, sBoard);
   group.add(leftSign);
 
-  // Concrete NH-44 KM milestone stone on roadside shoulder
   const milestone = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.08, 0.34), signKmMat);
-  milestone.position.set(16.8, 0.5, 10.2);
+  milestone.position.set(29.2, 0.5, 14.0);
   milestone.rotation.y = -0.18;
-  milestone.rotation.z = 0.04;
+  milestone.rotation.z = 0.03;
   milestone.castShadow = true;
   milestone.receiveShadow = true;
   group.add(milestone);
 
-  // 6. InstancedMesh Scattered Debris, Litter, Pebbles & Dry Scrub Bushes
-  // (Grounded cleanly outside the paved highway surface)
+  // 6. InstancedMesh Scattered Debris, Rocks & Dry Scrub Bushes cleanly outside the 3x apron & highway
   const debrisCount = zone.debrisCount;
 
-  // 6a. Scattered roadside litter (weathered boxes, cardboard scraps, crushed oil tins)
   const litterGeo = new THREE.BoxGeometry(0.32, 0.14, 0.24);
-  const litterMat = new THREE.MeshStandardMaterial({ color: 0xb79b7a, roughness: 0.88, metalness: 0.12 });
+  const litterMat = new THREE.MeshStandardMaterial({ color: 0xb7a995, roughness: 0.88, metalness: 0.12 });
   disposables.push(litterGeo, litterMat);
   const litterInst = new THREE.InstancedMesh(litterGeo, litterMat, debrisCount);
 
   for (let i = 0; i < debrisCount; i++) {
-    let lx = (rand() - 0.5) * 62;
-    let lz = (rand() - 0.5) * 44;
-    // Keep road asphalt lanes and pump bay driving zone mostly clean
-    if (lz > 11.2 && lz < 21.0) lz += lz > 16 ? 6.5 : -4.2;
-    if (Math.abs(lx) < 10 && lz > -3 && lz < 8) {
-      lx += lx >= 0 ? 12.5 : -12.5;
+    let lx = (rand() - 0.5) * 96;
+    let lz = (rand() - 0.5) * 68;
+    // Keep highway corridor and entire expanded 48x28 apron + buildings clear
+    if (lz > 14.5 && lz < 29.0) lz += lz > 21.4 ? 9.0 : -8.5;
+    if (Math.abs(lx) < 26 && lz > -22 && lz < 15.5) {
+      lx += lx >= 0 ? 27.5 : -27.5;
     }
     const s = 0.55 + rand() * 1.15;
     dummy.position.set(lx, 0.07 * s, lz);
@@ -1058,8 +1311,7 @@ export function buildRuralZoneEnvironment(
     dummy.scale.set(s * (0.7 + rand() * 0.8), s * (0.5 + rand() * 0.9), s * (0.7 + rand() * 0.7));
     dummy.updateMatrix();
     litterInst.setMatrixAt(i, dummy.matrix);
-    // Varied weathered cardboard, faded tin, bleached paper, rusty metal hues
-    const palette = [0xb99d7c, 0x87543c, 0xc9b99f, 0x5c534b, 0x9c6d45];
+    const palette = [0xb9aa96, 0x8a7968, 0xc9c2b4, 0x625d58, 0x9c8b74];
     col.setHex(palette[i % palette.length]);
     litterInst.setColorAt(i, col);
   }
@@ -1068,7 +1320,6 @@ export function buildRuralZoneEnvironment(
   litterInst.computeBoundingSphere();
   group.add(litterInst);
 
-  // 6b. Dry rural scrub bushes & weathered roadside rocks (InstancedMesh with organic mineral & foliage bump)
   const rockGeo = new THREE.DodecahedronGeometry(0.55, 1);
   const rockMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -1078,35 +1329,35 @@ export function buildRuralZoneEnvironment(
     roughness: 0.94,
     metalness: 0.04,
   });
-  const scrubGeo = new THREE.IcosahedronGeometry(0.56, 1);
+  const scrubGeo = new THREE.IcosahedronGeometry(0.62, 1);
   const scrubMat = new THREE.MeshStandardMaterial({
-    color: 0x6b643e,
+    color: 0x5d6e45,
     bumpMap: textures.canvasFabricBump,
     bumpScale: 0.12,
-    roughness: 0.96,
+    roughness: 0.94,
     metalness: 0.02,
   });
   disposables.push(rockGeo, rockMat, scrubGeo, scrubMat);
 
-  const rockCount = 46;
-  const scrubCount = 42;
+  const rockCount = 54;
+  const scrubCount = 54;
   const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
   const scrubInst = new THREE.InstancedMesh(scrubGeo, scrubMat, scrubCount);
 
   for (let i = 0; i < rockCount; i++) {
     const angle = rand() * Math.PI * 2;
-    const dist = 16 + rand() * 44;
+    const dist = 29 + rand() * 58;
     let rx = Math.cos(angle) * dist;
     let rz = Math.sin(angle) * dist;
-    if (rz > 10.2 && rz < 22.0) rz += rz > 16 ? 7.5 : -6.5;
-    if (Math.abs(rx) < 13 && rz > -13 && rz < 10) rx += rx >= 0 ? 15 : -15;
-    const s = 0.5 + rand() * 1.45;
+    if (rz > 13.5 && rz < 29.5) rz += rz > 21.4 ? 10.5 : -9.5;
+    if (Math.abs(rx) < 27 && rz > -23 && rz < 15.5) rx += rx >= 0 ? 28 : -28;
+    const s = 0.55 + rand() * 1.45;
     dummy.position.set(rx, s * 0.25, rz);
     dummy.rotation.set(rand(), rand() * Math.PI, rand());
     dummy.scale.set(s * 1.3, s * 0.65, s);
     dummy.updateMatrix();
     rockInst.setMatrixAt(i, dummy.matrix);
-    col.setHex(zone.terrainColor).offsetHSL(0, -0.05, (rand() - 0.5) * 0.14);
+    col.setHex(zone.terrainColor).offsetHSL(0, -0.04, (rand() - 0.5) * 0.12);
     rockInst.setColorAt(i, col);
   }
   rockInst.instanceMatrix.needsUpdate = true;
@@ -1116,18 +1367,18 @@ export function buildRuralZoneEnvironment(
 
   for (let i = 0; i < scrubCount; i++) {
     const angle = rand() * Math.PI * 2;
-    const dist = 15 + rand() * 46;
+    const dist = 28 + rand() * 60;
     let sx = Math.cos(angle) * dist;
     let sz = Math.sin(angle) * dist;
-    if (sz > 10.2 && sz < 22.2) sz += sz > 16 ? 7.5 : -6.5;
-    if (Math.abs(sx) < 13 && sz > -13 && sz < 10) sx += sx >= 0 ? 15 : -15;
-    const s = 0.55 + rand() * 1.15;
+    if (sz > 13.5 && sz < 29.5) sz += sz > 21.4 ? 10.5 : -9.5;
+    if (Math.abs(sx) < 27 && sz > -23 && sz < 15.5) sx += sx >= 0 ? 28 : -28;
+    const s = 0.6 + rand() * 1.25;
     dummy.position.set(sx, s * 0.36, sz);
     dummy.rotation.set(0, rand() * Math.PI * 2, 0);
     dummy.scale.set(s * 1.25, s * 0.78, s * 1.15);
     dummy.updateMatrix();
     scrubInst.setMatrixAt(i, dummy.matrix);
-    col.setHex(0x635b38).offsetHSL((rand() - 0.5) * 0.04, (rand() - 0.5) * 0.08, (rand() - 0.5) * 0.1);
+    col.setHex(0x617347).offsetHSL((rand() - 0.5) * 0.04, (rand() - 0.5) * 0.08, (rand() - 0.5) * 0.1);
     scrubInst.setColorAt(i, col);
   }
   scrubInst.instanceMatrix.needsUpdate = true;
