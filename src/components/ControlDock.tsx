@@ -1,9 +1,13 @@
 import { useState } from 'react';
 import {
+  Building2,
   Camera,
+  Car,
   ChevronDown,
   ChevronUp,
   Clock,
+  CloudFog,
+  CloudRain,
   DoorClosed,
   DoorOpen,
   Droplets,
@@ -13,6 +17,7 @@ import {
   Moon,
   Package,
   RefreshCw,
+  Scale,
   ShoppingBag,
   Sparkles,
   Sun,
@@ -20,6 +25,8 @@ import {
   Sunset,
   Truck,
   UserPlus,
+  Users,
+  Wind,
   Wrench,
   Zap,
   Hand,
@@ -31,12 +38,14 @@ import type {
   CameraPresetId,
   QualityTier,
   RefuelMode,
+  StaffRole,
   StationState,
+  WeatherMode,
   ZoneId,
 } from '../sim/types';
 import { ZONE_LIST } from '../sim/zones';
 
-type DockTab = 'upkeep' | 'station' | 'camera' | 'atmosphere' | 'zones';
+type DockTab = 'upkeep' | 'station' | 'facilities' | 'camera' | 'atmosphere' | 'zones';
 
 interface ControlDockProps {
   station: StationState;
@@ -58,6 +67,10 @@ interface ControlDockProps {
   onServiceRestroom: () => void;
   onSetTimeOfDay: (hour: number) => void;
   onToggleDayNightCycle: () => void;
+  onSetWeather: (weather: WeatherMode) => void;
+  onHireStaff: (role: StaffRole) => void;
+  onTriggerCarWash: () => void;
+  onTriggerGarageRepair: () => void;
   onOpenStore: () => void;
   onTriggerInteract: () => void;
   onCameraPreset: (preset: CameraPresetId) => void;
@@ -66,13 +79,25 @@ interface ControlDockProps {
 }
 
 const CAMERA_LABELS: ReadonlyArray<{ id: CameraPresetId; label: string }> = [
-  { id: 'follow', label: 'Attendant Follow' },
   { id: 'overview', label: 'Overview' },
+  { id: 'follow', label: 'Attendant Follow' },
   { id: 'pumps', label: 'Pump Island' },
   { id: 'store', label: 'Inside Store' },
+  { id: 'carwash', label: 'Car Wash' },
+  { id: 'ev', label: 'EV Solar Plaza' },
+  { id: 'diner', label: 'Diner Deck' },
+  { id: 'garage', label: 'Mechanic Garage' },
+  { id: 'weighbridge', label: 'Weighbridge' },
   { id: 'restroom', label: 'Restrooms' },
   { id: 'sign', label: 'Pylon Sign' },
   { id: 'highway', label: 'Highway Low' },
+];
+
+const WEATHER_OPTIONS: ReadonlyArray<{ id: WeatherMode; label: string }> = [
+  { id: 'clear', label: 'Clear' },
+  { id: 'rain', label: 'Rain' },
+  { id: 'dust', label: 'Dust' },
+  { id: 'fog', label: 'Fog' },
 ];
 
 const TIME_PRESETS: ReadonlyArray<{ label: string; hour: number; icon: 'dawn' | 'noon' | 'sunset' | 'night' }> = [
@@ -108,6 +133,10 @@ export function ControlDock({
   onServiceRestroom,
   onSetTimeOfDay,
   onToggleDayNightCycle,
+  onSetWeather,
+  onHireStaff,
+  onTriggerCarWash,
+  onTriggerGarageRepair,
   onOpenStore,
   onTriggerInteract,
   onCameraPreset,
@@ -117,11 +146,10 @@ export function ControlDock({
   const [activeTab, setActiveTab] = useState<DockTab>('upkeep');
   const dayNight = computeDayNightState(station.timeOfDay);
 
-  const bay0Vehicle = station.vehicles.find(
-    (v) => v.bayIndex === 0 && (v.phase === 'waiting' || v.phase === 'refueling'),
-  );
-  const bay1Vehicle = station.vehicles.find(
-    (v) => v.bayIndex === 1 && (v.phase === 'waiting' || v.phase === 'refueling'),
+  const bayVehicles = [0, 1, 2, 3].map((idx) =>
+    station.vehicles.find(
+      (v) => v.bayIndex === idx && (v.phase === 'waiting' || v.phase === 'refueling'),
+    ),
   );
   const waitingCustomersCount = station.customers.filter(
     (c) => c.phase === 'waiting' || c.phase === 'entering',
@@ -133,7 +161,7 @@ export function ControlDock({
   return (
     <div
       className="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center pointer-events-none"
-      style={{ width: 'min(960px, 96vw)' }}
+      style={{ width: 'min(1040px, 96vw)' }}
     >
       {/* Carried item & contextual [E] interact action stacked cleanly above notices */}
       {station.gamePhase === 'playing' &&
@@ -208,15 +236,16 @@ export function ControlDock({
       {!collapsed && (
         <div className="w-full rounded-lg bg-[rgba(20,15,12,0.94)] border border-[#4e3828] shadow-2xl pointer-events-auto overflow-hidden">
           {/* Tab bar */}
-          <div className="flex items-center justify-between gap-2 px-3 py-1.5 border-b border-[#33251c] bg-[rgba(28,21,16,0.95)]">
-            <div className="flex items-center gap-1 min-w-0" role="tablist" aria-label="Control sections">
+          <div className="flex items-center justify-between gap-3 px-3 py-1.5 border-b border-[#33251c] bg-[rgba(28,21,16,0.95)]">
+            <div className="flex items-center gap-1 min-w-0 overflow-x-auto" role="tablist" aria-label="Control sections">
               {(
                 [
                   { id: 'upkeep', label: 'Upkeep', icon: Wrench },
-                  { id: 'station', label: 'Pumps & Traffic', icon: Fuel },
+                  { id: 'station', label: 'Pumps', icon: Fuel },
+                  { id: 'facilities', label: 'Facilities & Staff', icon: Building2 },
                   { id: 'camera', label: 'Camera', icon: Camera },
                   { id: 'atmosphere', label: 'Atmosphere', icon: Sun },
-                  { id: 'zones', label: 'Zones & Loader', icon: HardDrive },
+                  { id: 'zones', label: 'Zones', icon: HardDrive },
                 ] as const
               ).map((tab) => {
                 const Icon = tab.icon;
@@ -468,41 +497,26 @@ export function ControlDock({
                     </button>
                   </div>
 
-                  {/* Bay 1 action */}
-                  <button
-                    type="button"
-                    disabled={!bay0Vehicle || bay0Vehicle.phase !== 'waiting'}
-                    onClick={() => onRefuelBay(0)}
-                    className={`px-2.5 py-1.5 rounded text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                      bay0Vehicle && bay0Vehicle.phase === 'waiting'
-                        ? 'bg-[#e08236] hover:bg-[#ec9044] text-[#17110c] cursor-pointer'
-                        : 'bg-[#2a2019] text-[#8d7662] cursor-not-allowed'
-                    }`}
-                  >
-                    {bay0Vehicle
-                      ? bay0Vehicle.phase === 'refueling'
-                        ? `Bay 1 ${Math.round(bay0Vehicle.fuelDelivered)}/${bay0Vehicle.fuelRequested}L`
-                        : `Refuel Bay 1 (${bay0Vehicle.fuelRequested}L)`
-                      : 'Bay 1 Clear'}
-                  </button>
-
-                  {/* Bay 2 action */}
-                  <button
-                    type="button"
-                    disabled={!bay1Vehicle || bay1Vehicle.phase !== 'waiting'}
-                    onClick={() => onRefuelBay(1)}
-                    className={`px-2.5 py-1.5 rounded text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                      bay1Vehicle && bay1Vehicle.phase === 'waiting'
-                        ? 'bg-[#e08236] hover:bg-[#ec9044] text-[#17110c] cursor-pointer'
-                        : 'bg-[#2a2019] text-[#8d7662] cursor-not-allowed'
-                    }`}
-                  >
-                    {bay1Vehicle
-                      ? bay1Vehicle.phase === 'refueling'
-                        ? `Bay 2 ${Math.round(bay1Vehicle.fuelDelivered)}/${bay1Vehicle.fuelRequested}L`
-                        : `Refuel Bay 2 (${bay1Vehicle.fuelRequested}L)`
-                      : 'Bay 2 Clear'}
-                  </button>
+                  {/* Bay 1..4 actions */}
+                  {bayVehicles.map((bayVeh, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      disabled={!bayVeh || bayVeh.phase !== 'waiting'}
+                      onClick={() => onRefuelBay(idx)}
+                      className={`px-2.5 py-1.5 rounded text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                        bayVeh && bayVeh.phase === 'waiting'
+                          ? 'bg-[#e08236] hover:bg-[#ec9044] text-[#17110c] cursor-pointer'
+                          : 'bg-[#2a2019] text-[#8d7662] cursor-not-allowed'
+                      }`}
+                    >
+                      {bayVeh
+                        ? bayVeh.phase === 'refueling'
+                          ? `Bay ${idx + 1} ${Math.round(bayVeh.fuelDelivered)}/${bayVeh.fuelRequested}L`
+                          : `Refuel Bay ${idx + 1} (${bayVeh.fuelRequested}L)`
+                        : `Bay ${idx + 1} Clear`}
+                    </button>
+                  ))}
 
                   {/* Player Fuel Top-Up */}
                   <button
@@ -571,6 +585,131 @@ export function ControlDock({
               </div>
             )}
 
+            {activeTab === 'facilities' && (() => {
+              const attendant = station.staff.find((s) => s.role === 'attendant');
+              const cleaner = station.staff.find((s) => s.role === 'cleaner');
+              const evOccupied = station.evStalls.filter((s) => s.occupied).length;
+              const washBusy = station.carWash.phase !== 'idle';
+              const garageBusy = station.garage.repairActive;
+              const tankerBusy = station.tanker.phase !== 'idle';
+
+              return (
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  {/* Hireable Staff */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#18120e] border border-[#3c2c20]">
+                      <Users className="w-3.5 h-3.5 text-[#f0a04b] shrink-0" />
+                      {attendant?.hired ? (
+                        <span className="text-xs text-[#9ce0a4] font-medium whitespace-nowrap">
+                          Attendant On Duty · {attendant.taskLabel}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={station.cash < 65}
+                          onClick={() => onHireStaff('attendant')}
+                          className={`px-2 py-1 rounded text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                            station.cash >= 65
+                              ? 'bg-[#c96a29] hover:bg-[#da7935] text-[#17110c] cursor-pointer'
+                              : 'bg-[#2a2019] text-[#7a6655] cursor-not-allowed'
+                          }`}
+                        >
+                          Hire Attendant ($65)
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#18120e] border border-[#3c2c20]">
+                      <Sparkles className="w-3.5 h-3.5 text-[#75b8db] shrink-0" />
+                      {cleaner?.hired ? (
+                        <span className="text-xs text-[#9ce0a4] font-medium whitespace-nowrap">
+                          Cleaner On Duty · {cleaner.taskLabel}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={station.cash < 55}
+                          onClick={() => onHireStaff('cleaner')}
+                          className={`px-2 py-1 rounded text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                            station.cash >= 55
+                              ? 'bg-[#3e7b9e] hover:bg-[#4e8fb5] text-[#f2f8fc] cursor-pointer'
+                              : 'bg-[#2a2019] text-[#7a6655] cursor-not-allowed'
+                          }`}
+                        >
+                          Hire Cleaner ($55)
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Interactive Plaza Facilities + Live Telemetry */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={washBusy}
+                      onClick={onTriggerCarWash}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded text-xs font-semibold border transition-colors whitespace-nowrap ${
+                        washBusy
+                          ? 'bg-[#1a2e38] border-[#38657a] text-[#9bd6f0] cursor-default'
+                          : 'bg-[#281f18] hover:bg-[#382b21] border-[#4a3628] text-[#dfd0be] cursor-pointer'
+                      }`}
+                    >
+                      <Car className="w-3.5 h-3.5 text-[#6ec9f5]" />
+                      {washBusy
+                        ? `Car Wash (${station.carWash.phase})`
+                        : `Run Car Wash (${station.carWash.washesCompleted})`}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={garageBusy}
+                      onClick={onTriggerGarageRepair}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded text-xs font-semibold border transition-colors whitespace-nowrap ${
+                        garageBusy
+                          ? 'bg-[#302418] border-[#78532c] text-[#f5c784] cursor-default'
+                          : 'bg-[#281f18] hover:bg-[#382b21] border-[#4a3628] text-[#dfd0be] cursor-pointer'
+                      }`}
+                    >
+                      <Wrench className="w-3.5 h-3.5 text-[#e89d4a]" />
+                      {garageBusy
+                        ? `Garage ${Math.round(station.garage.repairProgress * 100)}%`
+                        : `Start Repair (${station.garage.repairsCompleted})`}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={tankerBusy || station.cash < 45}
+                      onClick={onOrderTanker}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded text-xs font-semibold border transition-colors whitespace-nowrap ${
+                        tankerBusy
+                          ? 'bg-[#361e1c] border-[#823f39] text-[#f7b1a8] cursor-default'
+                          : station.cash >= 45
+                            ? 'bg-[#281f18] hover:bg-[#382b21] border-[#4a3628] text-[#dfd0be] cursor-pointer'
+                            : 'bg-[#1e1712] border-[#33261d] text-[#665548] cursor-not-allowed'
+                      }`}
+                    >
+                      <Truck className="w-3.5 h-3.5 text-[#e6735c]" />
+                      {tankerBusy ? `Tanker: ${station.tanker.phase}` : 'Dispatch Tanker ($45)'}
+                    </button>
+
+                    <div className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#18120e] border border-[#3c2c20] text-[11px] font-mono-tabular text-[#d4bea7] whitespace-nowrap">
+                      <Zap className="w-3 h-3 text-[#65d996]" />
+                      <span>EV {evOccupied}/3</span>
+                      <span aria-hidden="true">·</span>
+                      <Scale className="w-3 h-3 text-[#f0b44c]" />
+                      <span>
+                        {station.weighbridge.phase === 'weighing'
+                          ? `${station.weighbridge.tonnage.toFixed(1)} T`
+                          : `Scale ${station.weighbridge.trucksWeighed}`}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="text-[#9ce0a4]">+${Math.round(station.facilitiesRevenue)}</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
             {activeTab === 'camera' && (
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
@@ -627,6 +766,31 @@ export function ControlDock({
                         {preset.label}
                       </button>
                     ))}
+                  </div>
+
+                  <div className="flex items-center gap-1" role="group" aria-label="Weather mode">
+                    {WEATHER_OPTIONS.map((w) => {
+                      const active = station.weather === w.id;
+                      return (
+                        <button
+                          key={w.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => onSetWeather(w.id)}
+                          className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium border transition-colors cursor-pointer whitespace-nowrap ${
+                            active
+                              ? 'bg-[#3e7b9e] border-[#66aad1] text-[#f5fbff] font-semibold'
+                              : 'bg-[#271e18] hover:bg-[#3a2c22] border-[#4a3628] text-[#ead8c5]'
+                          }`}
+                        >
+                          {w.id === 'clear' && <Sun className="w-3 h-3 text-[#ffe68a]" />}
+                          {w.id === 'rain' && <CloudRain className="w-3 h-3 text-[#7cc8f5]" />}
+                          {w.id === 'dust' && <Wind className="w-3 h-3 text-[#e8a866]" />}
+                          {w.id === 'fog' && <CloudFog className="w-3 h-3 text-[#c9d6de]" />}
+                          {w.label}
+                        </button>
+                      );
+                    })}
                   </div>
 
                   <label className="flex items-center gap-2 text-xs text-[#decab5]">

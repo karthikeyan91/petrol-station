@@ -6,6 +6,8 @@ import {
   computeSignFlicker,
   createInitialStationState,
   getOutpostHealthScore,
+  getWeatherTrafficMultiplier,
+  hireStaffRole,
   movePlayerAvatar,
   movePlayerStoreToggle,
   orderFuelTanker,
@@ -21,12 +23,15 @@ import {
   setDayNightCycle,
   setRefuelMode,
   setTimeOfDay,
+  setWeatherMode,
   spawnRefuelingVehicle,
   spawnStoreCustomer,
   startRefuelingBay,
   stepStationSimulation,
   STORE_BOUNDS,
   toggleDayNightMode,
+  triggerCarWash,
+  triggerGarageRepair,
 } from './stationSim';
 
 test('AUTO refuel mode automatically hooks up and refuels parked vehicle without manual click', () => {
@@ -138,16 +143,32 @@ test('refueling player tank, restocking shelves, and ordering fuel tanker update
   assert.equal(restockAllShelves(state), true);
   assert.equal(tea.stock, tea.maxStock);
 
-  // Tanker delivery
+  // Visible 3D fuel tanker delivery: dispatches truck -> arrives -> connects hose -> pumps +600L each
+  state.vehicles = [];
+  state.spawnCooldown = 999;
   state.petrolReserve = 500;
   state.dieselReserve = 400;
   assert.equal(orderFuelTanker(state), true);
-  assert.equal(state.petrolReserve, 1100);
-  assert.equal(state.dieselReserve, 1000);
+  assert.equal(state.tanker.phase, 'arriving');
+  assert.equal(orderFuelTanker(state), false, 'should not dispatch duplicate tanker while active');
+
+  let sawHoseConnected = false;
+  for (let i = 0; i < 600; i++) {
+    stepStationSimulation(state, 0.05);
+    if (state.tanker.hoseConnected) sawHoseConnected = true;
+    if (state.tanker.deliveriesCompleted === 1) break;
+  }
+  assert.equal(sawHoseConnected, true, 'tanker should connect hose during pumping');
+  assert.equal(state.tanker.deliveriesCompleted, 1);
+  assert.equal(Math.round(state.petrolReserve), 1100);
+  assert.equal(Math.round(state.dieselReserve), 1000);
 });
 
 test('bay allocation, open-ended continuation, and sign flicker bounds work cleanly', () => {
   const state = createInitialStationState('mile44', { gamePhase: 'playing' });
+  // Expanded mega station has 4 bays: bays 0 & 1 are seeded, so 2 more vehicles fit before full
+  assert.equal(spawnRefuelingVehicle(state, 'pickup'), true);
+  assert.equal(spawnRefuelingVehicle(state, 'sedan'), true);
   assert.equal(spawnRefuelingVehicle(state, 'pickup'), false);
   state.vehicles[0].phase = 'exiting';
   assert.equal(spawnRefuelingVehicle(state, 'pickup'), true);
@@ -189,7 +210,11 @@ test('unattended store customer self-pays from stocked shelf and leaves peaceful
 
   assert.equal(cust.phase, 'served_leaving', 'unattended customer should self-pay and leave');
   assert.equal(shelfItem.stock, startStock - 1, 'shelf stock should decrement by 1');
-  assert.equal(state.cash, +(startCash + cust.offerPrice).toFixed(2), 'customer should pay exact offerPrice');
+  assert.equal(
+    +(state.cash - state.facilitiesRevenue).toFixed(2),
+    +(startCash + cust.offerPrice).toFixed(2),
+    'customer should pay exact offerPrice',
+  );
   assert.equal(state.storeSales, 1, 'storeSales should increment on self-pay');
   assert.equal(state.reputation, startRep, 'reputation should never be penalized');
 
@@ -207,7 +232,12 @@ test('unattended store customer self-pays from stocked shelf and leaves peaceful
     if (c2.phase === 'angry_leaving') break;
   }
   assert.equal(c2.phase, 'angry_leaving', 'customer should exit when shelf is empty');
-  assert.equal(emptyState.cash, cashBeforeEmpty, 'no payment when shelf was empty');
+  assert.equal(emptyState.storeSales, 0, 'no store sale when shelf was empty');
+  assert.equal(
+    +(emptyState.cash - emptyState.facilitiesRevenue).toFixed(2),
+    cashBeforeEmpty,
+    'no store payment when shelf was empty',
+  );
   assert.equal(emptyState.reputation, emptyState.maxReputation, 'no reputation penalty');
 });
 
@@ -403,7 +433,7 @@ test('store counter clerk stands behind counter, fetches shelf product, and serv
   state.spawnCooldown = 999;
   state.customerSpawnCooldown = 999;
 
-  assert.ok(state.clerk.z < -16.1, `clerk should stand behind counter (z < -16.1), got ${state.clerk.z}`);
+  assert.ok(state.clerk.z < -23.5, `clerk should stand behind counter (z < -23.5), got ${state.clerk.z}`);
   assert.equal(state.clerk.phase, 'idle');
 
   const cust = state.customers[0];
@@ -429,3 +459,82 @@ test('store counter clerk stands behind counter, fetches shelf product, and serv
   assert.equal(state.storeSales, 1, 'storeSales should increment when clerk completes sale');
   assert.equal(state.cash, +(startCash + cust.offerPrice).toFixed(2), 'cash should increase by item price');
 });
+
+test('dynamic weather modes slow highway traffic and persist cleanly on station state', () => {
+  const state = createInitialStationState('mile44', { gamePhase: 'playing' });
+  assert.equal(state.weather, 'clear');
+  assert.equal(getWeatherTrafficMultiplier('clear'), 1.0);
+  assert.ok(getWeatherTrafficMultiplier('rain') < 0.75, 'rain should slow highway traffic');
+  assert.ok(getWeatherTrafficMultiplier('dust') < 0.82, 'dust storm should slow highway traffic');
+  assert.ok(getWeatherTrafficMultiplier('fog') < 0.85, 'fog should slow highway traffic');
+
+  setWeatherMode(state, 'rain');
+  assert.equal(state.weather, 'rain');
+  setWeatherMode(state, 'fog');
+  assert.equal(state.weather, 'fog');
+});
+
+test('hired pump attendant and station cleaner patrol plaza, assist waiting bays, and clean upkeep', () => {
+  const state = createInitialStationState('mile44', { gamePhase: 'playing', refuelMode: 'manual' });
+  state.cash = 500;
+  state.maintenance.cleanliness = 55;
+  state.maintenance.restroomHealth = 50;
+
+  assert.equal(hireStaffRole(state, 'attendant'), true);
+  assert.equal(hireStaffRole(state, 'attendant'), false, 'cannot hire duplicate attendant');
+  assert.equal(hireStaffRole(state, 'cleaner'), true);
+
+  const attendant = state.staff.find((s) => s.role === 'attendant')!;
+  const cleaner = state.staff.find((s) => s.role === 'cleaner')!;
+  assert.equal(attendant.hired, true);
+  assert.equal(cleaner.hired, true);
+
+  for (let i = 0; i < 420; i++) {
+    stepStationSimulation(state, 0.05);
+  }
+  assert.ok(state.vehiclesServed >= 1, 'hired attendant should assist and complete bay refueling');
+  assert.ok(
+    state.maintenance.cleanliness > 75 || state.maintenance.restroomHealth > 75,
+    'hired cleaner should patrol and restore cleanliness or restroom health',
+  );
+});
+
+test('car wash, EV solar plaza, mechanic garage, truck weighbridge, and walking drivers run and earn revenue', () => {
+  const state = createInitialStationState('mile44', { gamePhase: 'playing', refuelMode: 'auto' });
+  state.vehicles = [];
+  state.customers = [];
+  state.spawnCooldown = 999;
+  state.customerSpawnCooldown = 999;
+
+  assert.ok(state.walkingDrivers.length >= 1, 'should seed initial walking driver strolling to plaza');
+  assert.equal(state.carWash.phase, 'washing', 'car wash should start with an active wash');
+  assert.equal(state.garage.repairActive, true, 'mechanic garage should start with a car on lift');
+  assert.equal(state.weighbridge.phase, 'weighing', 'weighbridge should start weighing a freight truck');
+  assert.ok(
+    state.evStalls.filter((s) => s.occupied).length >= 2,
+    'EV solar plaza should start with active charging vehicles',
+  );
+
+  for (let i = 0; i < 520; i++) {
+    stepStationSimulation(state, 0.05);
+  }
+
+  assert.ok(state.carWash.washesCompleted >= 1, 'car wash should complete wash and earn revenue');
+  assert.ok(state.garage.repairsCompleted >= 1, 'mechanic garage should complete repair and lower lift');
+  assert.ok(state.weighbridge.trucksWeighed >= 1, 'weighbridge should complete truck weighing');
+  assert.ok(
+    state.evStalls.some((s) => s.chargesCompleted >= 1),
+    'EV plaza should finish at least one EV charge cycle',
+  );
+  assert.ok(state.facilitiesRevenue >= 50, `facilitiesRevenue should accumulate, got ${state.facilitiesRevenue}`);
+
+  // Manual trigger helpers work when idle
+  state.carWash.phase = 'idle';
+  assert.equal(triggerCarWash(state), true);
+  assert.equal(state.carWash.phase, 'entering');
+
+  state.garage.repairActive = false;
+  assert.equal(triggerGarageRepair(state), true);
+  assert.equal(state.garage.repairActive, true);
+});
+

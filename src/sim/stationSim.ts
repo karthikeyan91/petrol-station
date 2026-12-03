@@ -4,68 +4,140 @@ import type {
   NearbyInteractPrompt,
   RefuelMode,
   SimVehicle,
+  StaffRole,
   StationState,
   StoreCategory,
   StoreCustomer,
   StoreItem,
   VehicleKind,
+  WalkingDriverDest,
+  WeatherMode,
   ZoneId,
 } from './types';
 
 export const BAY_POSITIONS: ReadonlyArray<{ x: number; z: number }> = [
-  { x: -6.2, z: 6.4 }, // Bay 1 (west fuel lane on 3x expanded apron)
-  { x: 6.2, z: 6.4 },  // Bay 2 (east fuel lane on 3x expanded apron)
+  { x: -16.5, z: 8.4 }, // Bay 1 (far-west lane on expanded 4-bay mega plaza)
+  { x: -5.5, z: 8.4 },  // Bay 2 (mid-west lane)
+  { x: 5.5, z: 8.4 },   // Bay 3 (mid-east lane)
+  { x: 16.5, z: 8.4 },  // Bay 4 (far-east lane)
 ];
 
-export const HIGHWAY_Z_NEAR = 18.8; // Eastbound lane (+X), adjacent to expanded station apron
-export const HIGHWAY_Z_FAR = 24.0;  // Westbound lane (-X)
+export const HIGHWAY_Z_NEAR = 29.2; // Eastbound lane (+X), adjacent to expanded 92x52m plaza apron
+export const HIGHWAY_Z_FAR = 34.8;  // Westbound lane (-X)
 
-// Store architectural world bounds (Store centered at x = -11.0, z = -15.6, width 14.4, depth 6.8)
+// Store architectural world bounds (Store centered at x = -18.0, z = -23.0, width 16.4, depth 7.6)
 export const STORE_BOUNDS = {
-  minX: -18.0,
-  maxX: -4.0,
-  minZ: -18.7,
-  maxZ: -12.2, // Front wall plane at z = -12.25
-  doorX: -11.0,
-  doorHalfW: 1.45,
-  insideSpawnX: -11.0,
-  insideSpawnZ: -13.8,
-  outsideSpawnX: -11.0,
-  outsideSpawnZ: -9.8,
+  minX: -26.0,
+  maxX: -10.0,
+  minZ: -26.6,
+  maxZ: -19.2, // Front wall plane at z = -19.2
+  doorX: -18.0,
+  doorHalfW: 1.65,
+  insideSpawnX: -18.0,
+  insideSpawnZ: -20.8,
+  outsideSpawnX: -18.0,
+  outsideSpawnZ: -16.8,
 } as const;
 
-// Standalone Outdoor Restroom building world bounds (east courtyard at x = 15.5, z = -14.8)
+// Standalone Outdoor Restroom building world bounds (east courtyard at x = 24.5, z = -22.2)
 export const RESTROOM_BOUNDS = {
-  centerX: 15.5,
-  centerZ: -14.8,
-  minX: 11.2,
-  maxX: 19.8,
-  minZ: -17.8,
-  maxZ: -11.8,
-  frontZ: -10.8,
+  centerX: 24.5,
+  centerZ: -22.2,
+  minX: 19.3,
+  maxX: 29.7,
+  minZ: -25.4,
+  maxZ: -19.0,
+  frontZ: -17.6,
 } as const;
 
-// Interactive physical 3D shelf stations inside the store
+// West Fuel Storage Tank Yard bounds (solid obstacle on west plaza wing)
+export const TANK_YARD_BOUNDS = {
+  minX: -42.2,
+  maxX: -31.8,
+  minZ: -15.6,
+  maxZ: -6.4,
+} as const;
+
+// Drive-Through Automatic Car Wash bounds (far west wing)
+export const CAR_WASH_BOUNDS = {
+  centerX: -50.5,
+  centerZ: 5.5,
+  minX: -54.1,
+  maxX: -46.9,
+  minZ: -1.5,
+  maxZ: 12.5,
+} as const;
+
+// EV Fast-Charging Solar Plaza (north-west wing)
+export const EV_PLAZA_BOUNDS = {
+  centerX: -43.0,
+  centerZ: -24.5,
+  minX: -51.0,
+  maxX: -35.0,
+  minZ: -28.0,
+  maxZ: -21.0,
+} as const;
+
+export const EV_STALL_POSITIONS: ReadonlyArray<{ x: number; z: number }> = [
+  { x: -47.6, z: -23.8 },
+  { x: -43.0, z: -23.8 },
+  { x: -38.4, z: -23.8 },
+];
+
+// Roadside Highway Diner & String-Light Seating Deck (north center courtyard)
+export const DINER_BOUNDS = {
+  centerX: 3.5,
+  centerZ: -25.2,
+  minX: -3.3,
+  maxX: 10.3,
+  minZ: -28.4,
+  maxZ: -22.0,
+} as const;
+
+// 2-Bay Tire & Mechanic Garage (east wing north)
+export const GARAGE_BOUNDS = {
+  centerX: 43.5,
+  centerZ: -14.5,
+  minX: 35.5,
+  maxX: 51.5,
+  minZ: -19.3,
+  maxZ: -9.7,
+} as const;
+
+// Highway Weighbridge / Truck Scale (east wing south)
+export const WEIGHBRIDGE_BOUNDS = {
+  centerX: 40.5,
+  centerZ: 10.5,
+  minX: 32.5,
+  maxX: 48.5,
+  minZ: 8.0,
+  maxZ: 13.0,
+} as const;
+
+// Visible Fuel Tanker unloading bay south of West Fuel Storage Tank Yard
+export const TANKER_PARK_POS = { x: -37.0, z: -1.8 } as const;
+
+// Interactive physical 3D shelf stations inside the expanded store
 export const STORE_SHELVES: ReadonlyArray<{
   category: StoreCategory;
   label: string;
   x: number;
   z: number;
 }> = [
-  { category: 'snacks', label: 'Coffee & Snacks Rack', x: -15.6, z: -17.8 },
-  { category: 'oil', label: 'Engine Oil Shelf', x: -11.0, z: -18.0 },
-  { category: 'parts', label: 'Spare Parts Bench', x: -6.4, z: -17.8 },
+  { category: 'snacks', label: 'Coffee & Snacks Rack', x: -23.2, z: -25.6 },
+  { category: 'oil', label: 'Engine Oil Shelf', x: -18.0, z: -25.8 },
+  { category: 'parts', label: 'Spare Parts Bench', x: -12.8, z: -25.6 },
 ];
 
 // Customer counter waiting spots inside the store (standing right at the front edge of the checkout counter)
 export const COUNTER_SLOTS: ReadonlyArray<{ x: number; z: number }> = [
-  { x: -13.0, z: -15.2 },
-  { x: -11.0, z: -15.2 },
-  { x: -9.0, z: -15.2 },
+  { x: -20.2, z: -22.6 },
+  { x: -18.0, z: -22.6 },
+  { x: -15.8, z: -22.6 },
 ];
 
 // Counter Clerk home station behind the Highway Mart checkout counter (facing south toward customers)
-export const CLERK_HOME = { x: -10.8, z: -16.85 } as const;
+export const CLERK_HOME = { x: -17.8, z: -24.4 } as const;
 
 export function createInitialStoreItems(): StoreItem[] {
   return [
@@ -303,7 +375,7 @@ export function createInitialStationState(
     accentHex: 0xd7cbb8,
     bayIndex: 1,
     phase: 'approaching',
-    x: -30,
+    x: -44,
     z: HIGHWAY_Z_NEAR,
     heading: 0,
     speed: 10.2,
@@ -364,6 +436,7 @@ export function createInitialStationState(
     totalLitersPumped: 0,
     timeOfDay: 22.5, // Start at Night (22:30) with one-click toggle up to bright Noon Day & dynamic 24h cycle
     dayNightCycle: true,
+    weather: 'clear',
     maintenance: {
       pumpHealth: 88,
       signHealth: 78,
@@ -371,8 +444,8 @@ export function createInitialStationState(
       restroomHealth: 80,
     },
     player: {
-      x: -11.0,
-      z: -6.4,
+      x: -18.0,
+      z: -13.2,
       heading: 0,
       speed: 0,
       walkCycle: 0,
@@ -394,6 +467,114 @@ export function createInitialStationState(
       carriedCategory: null,
       serveTimer: 0,
     },
+    staff: [
+      {
+        role: 'attendant',
+        name: 'Forecourt Attendant',
+        hired: false,
+        x: -11.0,
+        z: 1.4,
+        heading: 0,
+        speed: 0,
+        walkCycle: 0,
+        targetX: -11.0,
+        targetZ: 1.4,
+        taskLabel: 'Standby',
+        actionTimer: 0,
+      },
+      {
+        role: 'cleaner',
+        name: 'Station Cleaner',
+        hired: false,
+        x: 16.0,
+        z: -15.5,
+        heading: 0,
+        speed: 0,
+        walkCycle: 0,
+        targetX: 16.0,
+        targetZ: -15.5,
+        taskLabel: 'Standby',
+        actionTimer: 0,
+      },
+    ],
+    walkingDrivers: [
+      {
+        id: 'drv-seed-1',
+        vehicleId: 'veh-1',
+        shirtHex: 0x3b6e8c,
+        destination: 'diner',
+        phase: 'to_dest',
+        x: BAY_POSITIONS[0].x + 2.2,
+        z: BAY_POSITIONS[0].z - 3.6,
+        heading: Math.PI,
+        walkCycle: 0,
+        originX: BAY_POSITIONS[0].x + 2.0,
+        originZ: BAY_POSITIONS[0].z - 2.4,
+        destX: DINER_BOUNDS.centerX - 1.4,
+        destZ: DINER_BOUNDS.maxZ + 1.4,
+        visitTimer: 5.5,
+      },
+    ],
+    tanker: {
+      phase: 'idle',
+      x: -112,
+      z: HIGHWAY_Z_NEAR,
+      heading: 0,
+      progress: 0,
+      hoseConnected: false,
+      petrolPending: 0,
+      dieselPending: 0,
+      deliveriesCompleted: 0,
+    },
+    carWash: {
+      phase: 'washing',
+      x: CAR_WASH_BOUNDS.centerX,
+      z: CAR_WASH_BOUNDS.centerZ,
+      progress: 0.35,
+      carColorHex: 0x2e6b9e,
+      washTimer: 4.5,
+      cooldown: 6,
+      washesCompleted: 0,
+    },
+    evStalls: EV_STALL_POSITIONS.map((pos, idx) => ({
+      stallIndex: idx,
+      occupied: idx !== 1,
+      phase: idx !== 1 ? 'charging' : 'empty',
+      carColorHex: idx === 0 ? 0xdbe4ec : idx === 2 ? 0x26756b : 0x3b5878,
+      chargePct: idx === 0 ? 38 : idx === 2 ? 74 : 0,
+      x: pos.x,
+      z: pos.z,
+      cooldown: idx === 1 ? 5.0 : 0,
+      chargesCompleted: 0,
+    })),
+    garage: {
+      repairActive: true,
+      repairProgress: 0.35,
+      liftHeight: 1.5,
+      carColorHex: 0xb8402e,
+      cooldown: 5,
+      repairsCompleted: 0,
+      mechanicX: GARAGE_BOUNDS.centerX - 1.6,
+      mechanicZ: GARAGE_BOUNDS.centerZ + 1.2,
+      mechanicHeading: 0.4,
+      mechanicWalkCycle: 0,
+    },
+    weighbridge: {
+      phase: 'weighing',
+      truckColorHex: 0x456078,
+      x: WEIGHBRIDGE_BOUNDS.centerX,
+      z: WEIGHBRIDGE_BOUNDS.centerZ,
+      progress: 0.5,
+      weighTimer: 5.0,
+      tonnage: 28.4,
+      cooldown: 8,
+      trucksWeighed: 0,
+    },
+    diner: {
+      dinersServed: 0,
+      activeDiners: 2,
+    },
+    facilitiesRevenue: 0,
     vehicles: [parkedTruck, approachingSedan],
     customers: [initialCustomer],
     storeItems,
@@ -609,10 +790,10 @@ export function spawnRefuelingVehicle(state: StationState, forcedKind?: VehicleK
     accentHex: profile.accentHex,
     bayIndex: freeBay,
     phase: 'approaching',
-    x: -74,
+    x: -96,
     z: HIGHWAY_Z_NEAR,
     heading: 0,
-    speed: 11.2,
+    speed: 12.2,
     fuelRequested: liters,
     fuelDelivered: 0,
     waitTimer: 0,
@@ -641,10 +822,10 @@ export function spawnPassingVehicle(state: StationState): void {
     accentHex: profile.accentHex,
     bayIndex: null,
     phase: 'passing',
-    x: dir === 1 ? -96 : 96,
+    x: dir === 1 ? -125 : 125,
     z: dir === 1 ? HIGHWAY_Z_NEAR : HIGHWAY_Z_FAR,
     heading: dir === 1 ? 0 : Math.PI,
-    speed: 16.5 + (state.nextVehicleSeq % 4) * 1.4,
+    speed: 18.0 + (state.nextVehicleSeq % 4) * 1.4,
     fuelRequested: 0,
     fuelDelivered: 0,
     waitTimer: 0,
@@ -701,16 +882,104 @@ export function refuelPlayerTank(state: StationState, litersToAdd = 25): number 
 
 export function orderFuelTanker(state: StationState): boolean {
   const cost = 45;
+  if (state.tanker.phase !== 'idle') {
+    state.activeNotice = 'Fuel tanker is already on the way to the West Storage Tank Yard!';
+    state.noticeTimer = 3.5;
+    return false;
+  }
   if (state.cash < cost) {
     state.activeNotice = `Need $${cost} to order a fuel tanker.`;
     state.noticeTimer = 4;
     return false;
   }
   state.cash = +(state.cash - cost).toFixed(2);
-  state.petrolReserve = Math.min(state.maxReserve, state.petrolReserve + 600);
-  state.dieselReserve = Math.min(state.maxReserve, state.dieselReserve + 600);
-  state.activeNotice = 'Tanker delivered +600L Petrol & +600L Diesel.';
-  state.noticeTimer = 4.5;
+  state.tanker.phase = 'arriving';
+  state.tanker.x = -108;
+  state.tanker.z = HIGHWAY_Z_NEAR;
+  state.tanker.heading = 0;
+  state.tanker.progress = 0;
+  state.tanker.hoseConnected = false;
+  state.tanker.petrolPending = 600;
+  state.tanker.dieselPending = 600;
+  state.activeNotice = 'Fuel tanker dispatched — pulling into the West Fuel Storage Tank Yard (-$45)!';
+  state.noticeTimer = 5.0;
+  return true;
+}
+
+export function getWeatherTrafficMultiplier(weather: WeatherMode): number {
+  if (weather === 'rain') return 0.72;
+  if (weather === 'dust') return 0.78;
+  if (weather === 'fog') return 0.82;
+  return 1.0;
+}
+
+export function setWeatherMode(state: StationState, weather: WeatherMode): void {
+  state.weather = weather;
+  const labels: Record<WeatherMode, string> = {
+    clear: 'Clear skies restored across Highway 44.',
+    rain: 'Rainstorm rolling in — wet reflective apron & cautious highway traffic.',
+    dust: 'Desert dust storm sweeping across the forecourt — visibility reduced.',
+    fog: 'Heavy highway fog settled over Mile 44 — headlights & pylon beacons glowing.',
+  };
+  state.activeNotice = labels[weather];
+  state.noticeTimer = 4.2;
+}
+
+export function hireStaffRole(state: StationState, role: StaffRole): boolean {
+  const member = state.staff.find((s) => s.role === role);
+  if (!member) return false;
+  if (member.hired) {
+    state.activeNotice = `${member.name} is already on duty.`;
+    state.noticeTimer = 3.0;
+    return false;
+  }
+  const cost = role === 'attendant' ? 65 : 55;
+  if (state.cash < cost) {
+    state.activeNotice = `Need $${cost} to hire ${member.name}.`;
+    state.noticeTimer = 3.5;
+    return false;
+  }
+  state.cash = +(state.cash - cost).toFixed(2);
+  member.hired = true;
+  member.taskLabel = role === 'attendant' ? 'Tending fuel bays' : 'Patrolling plaza';
+  state.activeNotice =
+    role === 'attendant'
+      ? `Hired Forecourt Attendant (-$${cost}) — refueling speed boosted +45%!`
+      : `Hired Station Cleaner (-$${cost}) — automatically sweeps apron & cleans restrooms!`;
+  state.noticeTimer = 5.0;
+  return true;
+}
+
+export function triggerCarWash(state: StationState): boolean {
+  if (state.carWash.phase !== 'idle') {
+    state.activeNotice = 'Automatic Car Wash tunnel already has a vehicle inside.';
+    state.noticeTimer = 3.0;
+    return false;
+  }
+  const colors = [0x2e6b9e, 0xa83e32, 0x3b7a57, 0xc79238, 0xd4dae0];
+  state.carWash.phase = 'entering';
+  state.carWash.progress = 0;
+  state.carWash.x = CAR_WASH_BOUNDS.centerX;
+  state.carWash.z = CAR_WASH_BOUNDS.maxZ + 6.5;
+  state.carWash.carColorHex = colors[state.carWash.washesCompleted % colors.length];
+  state.carWash.washTimer = 5.5;
+  state.activeNotice = 'Vehicle entering the Drive-Through Automatic Car Wash!';
+  state.noticeTimer = 3.5;
+  return true;
+}
+
+export function triggerGarageRepair(state: StationState): boolean {
+  if (state.garage.repairActive) {
+    state.activeNotice = 'Mechanic is already servicing a vehicle on the hydraulic lift.';
+    state.noticeTimer = 3.0;
+    return false;
+  }
+  const colors = [0xb8402e, 0x3f6482, 0x6b7042, 0xc78936];
+  state.garage.repairActive = true;
+  state.garage.repairProgress = 0;
+  state.garage.carColorHex = colors[state.garage.repairsCompleted % colors.length];
+  state.activeNotice = 'Breakdown pulled into the 2-Bay Tire & Mechanic Garage!';
+  state.noticeTimer = 3.5;
   return true;
 }
 
@@ -989,7 +1258,7 @@ export function movePlayerAvatar(
   dt: number,
 ): void {
   const p = state.player;
-  const moveSpeed = 6.8;
+  const moveSpeed = 8.4;
 
   let dx = inputX;
   let dz = inputZ;
@@ -1013,8 +1282,8 @@ export function movePlayerAvatar(
   if (len > 0.001) {
     const nx = dx / len;
     const nz = dz / len;
-    let nextX = Math.max(-26, Math.min(26, p.x + nx * moveSpeed * dt));
-    let nextZ = Math.max(STORE_BOUNDS.minZ + 0.45, Math.min(15.0, p.z + nz * moveSpeed * dt));
+    let nextX = Math.max(-56.0, Math.min(56.0, p.x + nx * moveSpeed * dt));
+    let nextZ = Math.max(-30.5, Math.min(25.0, p.z + nz * moveSpeed * dt));
 
     // Store wall collision with generous open doorway at x = STORE_BOUNDS.doorX ± doorHalfW
     const wasInside = isInsideStoreInterior(p.x, p.z);
@@ -1040,20 +1309,27 @@ export function movePlayerAvatar(
         }
       }
 
-      // Solid collision around the standalone Outdoor Restroom building
-      const inRestroomX =
-        nextX > RESTROOM_BOUNDS.minX - 0.4 && nextX < RESTROOM_BOUNDS.maxX + 0.4;
-      const inRestroomZ =
-        nextZ > RESTROOM_BOUNDS.minZ - 0.4 && nextZ < RESTROOM_BOUNDS.maxZ + 0.4;
-      if (inRestroomX && inRestroomZ) {
-        if (p.z >= RESTROOM_BOUNDS.maxZ + 0.2) {
-          nextZ = RESTROOM_BOUNDS.maxZ + 0.4;
-        } else if (p.z <= RESTROOM_BOUNDS.minZ - 0.2) {
-          nextZ = RESTROOM_BOUNDS.minZ - 0.4;
-        } else if (p.x <= RESTROOM_BOUNDS.minX) {
-          nextX = RESTROOM_BOUNDS.minX - 0.4;
-        } else {
-          nextX = RESTROOM_BOUNDS.maxX + 0.4;
+      // Solid collision around outdoor plaza buildings
+      const solidObstacles = [
+        RESTROOM_BOUNDS,
+        TANK_YARD_BOUNDS,
+        CAR_WASH_BOUNDS,
+        DINER_BOUNDS,
+        GARAGE_BOUNDS,
+      ];
+      for (const box of solidObstacles) {
+        const inX = nextX > box.minX - 0.4 && nextX < box.maxX + 0.4;
+        const inZ = nextZ > box.minZ - 0.4 && nextZ < box.maxZ + 0.4;
+        if (inX && inZ) {
+          if (p.z >= box.maxZ + 0.2) {
+            nextZ = box.maxZ + 0.4;
+          } else if (p.z <= box.minZ - 0.2) {
+            nextZ = box.minZ - 0.4;
+          } else if (p.x <= box.minX) {
+            nextX = box.minX - 0.4;
+          } else {
+            nextX = box.maxX + 0.4;
+          }
         }
       }
     }
@@ -1149,7 +1425,8 @@ export function computeNearbyPrompt(state: StationState): NearbyInteractPrompt |
     // Near pump island when pumps need servicing
     if (
       state.maintenance.pumpHealth < 85 &&
-      Math.hypot(p.x - 0, p.z - 2.6) < 9.5
+      Math.abs(p.x) < 22.0 &&
+      Math.abs(p.z - 3.6) < 6.5
     ) {
       return {
         kind: 'repair_pumps',
@@ -1162,7 +1439,7 @@ export function computeNearbyPrompt(state: StationState): NearbyInteractPrompt |
     // Near outdoor restroom when it needs cleaning
     if (
       state.maintenance.restroomHealth < 90 &&
-      Math.hypot(p.x - RESTROOM_BOUNDS.centerX, p.z - RESTROOM_BOUNDS.frontZ) < 6.0
+      Math.hypot(p.x - RESTROOM_BOUNDS.centerX, p.z - RESTROOM_BOUNDS.frontZ) < 6.5
     ) {
       return {
         kind: 'clean_restroom',
@@ -1175,7 +1452,7 @@ export function computeNearbyPrompt(state: StationState): NearbyInteractPrompt |
     // Near pylon sign when sign electrical needs attention
     if (
       state.maintenance.signHealth < 85 &&
-      Math.hypot(p.x - 24.5, p.z - 11.8) < 6.5
+      Math.hypot(p.x - 53.5, p.z - 18.5) < 8.0
     ) {
       return {
         kind: 'repair_sign',
@@ -1296,7 +1573,7 @@ export function stepStationSimulation(
     for (const v of state.vehicles) {
       if (v.phase === 'passing') {
         v.x += v.laneDir * v.speed * clampedDt;
-        if (Math.abs(v.x) < 82) kept.push(v);
+        if (Math.abs(v.x) < 128) kept.push(v);
       } else {
         kept.push(v);
       }
@@ -1357,27 +1634,31 @@ export function stepStationSimulation(
     state.passingCooldown = 11 + (state.nextVehicleSeq % 4) * 2.5;
   }
 
-  // 6. Step Vehicles (supporting both AUTO refueling and MANUAL refueling with peaceful self-serve fallback!)
+  // 6. Step Vehicles (supporting both AUTO refueling and MANUAL refueling + weather traffic slowdown + hired attendant boost!)
+  const weatherTrafficMult = getWeatherTrafficMultiplier(state.weather);
+  const attendantHired = state.staff.some((s) => s.role === 'attendant' && s.hired);
   const manualSpeedMult = state.refuelMode === 'manual' ? 1.35 : 1.0;
+  const attendantBoost = attendantHired ? 1.45 : 1.0;
   const pumpHealthMult = 0.55 + (state.maintenance.pumpHealth / 100) * 0.45;
-  const litersPerSec = 15 * manualSpeedMult * pumpHealthMult;
+  const litersPerSec = 15 * manualSpeedMult * attendantBoost * pumpHealthMult;
   const remainingVehicles: SimVehicle[] = [];
 
   for (const v of state.vehicles) {
     if (v.phase === 'passing') {
-      v.x += v.laneDir * v.speed * clampedDt;
-      if (Math.abs(v.x) < 82) remainingVehicles.push(v);
+      v.x += v.laneDir * v.speed * weatherTrafficMult * clampedDt;
+      if (Math.abs(v.x) < 128) remainingVehicles.push(v);
       continue;
     }
 
     const bay = v.bayIndex !== null ? BAY_POSITIONS[v.bayIndex] : BAY_POSITIONS[0];
 
     if (v.phase === 'approaching') {
-      const turnX = bay.x - 22.0;
-      // Gently decelerate as vehicle nears the expanded station turn-off
+      const turnX = bay.x - 28.0;
+      // Gently decelerate as vehicle nears the expanded mega-plaza turn-off
       const distToTurn = Math.max(0, turnX - v.x);
       const approachSpeed =
-        distToTurn < 12 ? v.speed * (0.55 + 0.45 * (distToTurn / 12)) : v.speed;
+        (distToTurn < 14 ? v.speed * (0.55 + 0.45 * (distToTurn / 14)) : v.speed) *
+        weatherTrafficMult;
       v.x += approachSpeed * clampedDt;
       v.z = HIGHWAY_Z_NEAR;
       v.heading = steerHeadingToward(v.heading, 0, getVehicleTurnRate(v.kind) * clampedDt);
@@ -1388,15 +1669,16 @@ export function stepStationSimulation(
       }
       remainingVehicles.push(v);
     } else if (v.phase === 'turning_in') {
-      const turnSpeed = v.kind === 'truck' ? 0.15 : v.kind === 'pickup' ? 0.19 : 0.22;
+      const turnSpeed =
+        (v.kind === 'truck' ? 0.14 : v.kind === 'pickup' ? 0.17 : 0.2) * weatherTrafficMult;
       v.progress = Math.min(1, v.progress + clampedDt * turnSpeed);
       const t = v.progress;
       // Smooth deceleration curve along a wide C1-continuous cubic Bezier S-curve into the bay
       const u = 0.35 * t + 0.65 * (t * t * (3 - 2 * t));
-      const startX = bay.x - 22.0;
+      const startX = bay.x - 28.0;
       const prevX = v.x;
       const prevZ = v.z;
-      v.x = evalCubicBezier(startX, bay.x - 10.5, bay.x - 11.5, bay.x, u);
+      v.x = evalCubicBezier(startX, bay.x - 13.5, bay.x - 14.5, bay.x, u);
       v.z = evalCubicBezier(HIGHWAY_Z_NEAR, HIGHWAY_Z_NEAR, bay.z, bay.z, u);
       const dx = v.x - prevX;
       const dz = v.z - prevZ;
@@ -1419,7 +1701,7 @@ export function stepStationSimulation(
           v.waitTimer = 0;
           v.autoHookupTimer = 1.1;
 
-          // Driver may also walk into the Highway Mart if a slot is open!
+          // Driver steps out of parked vehicle to visit Highway Mart, Restrooms, or Diner!
           if (!v.spawnedStoreVisitor) {
             v.spawnedStoreVisitor = true;
             const activeCusts = state.customers.filter(
@@ -1427,6 +1709,32 @@ export function stepStationSimulation(
             ).length;
             if (activeCusts < 3) {
               spawnStoreCustomer(state, v.wantsAmenity);
+            }
+            if (state.walkingDrivers.length < 3) {
+              const destPool: WalkingDriverDest[] = ['diner', 'restroom', 'mart'];
+              const dest = destPool[state.nextVehicleSeq % destPool.length];
+              const destCoord =
+                dest === 'diner'
+                  ? { x: DINER_BOUNDS.centerX + ((state.nextVehicleSeq % 3) - 1) * 2.2, z: DINER_BOUNDS.maxZ + 1.4 }
+                  : dest === 'restroom'
+                    ? { x: RESTROOM_BOUNDS.centerX - 1.5, z: RESTROOM_BOUNDS.frontZ }
+                    : { x: STORE_BOUNDS.doorX + 1.2, z: STORE_BOUNDS.outsideSpawnZ };
+              state.walkingDrivers.push({
+                id: `drv-${v.id}`,
+                vehicleId: v.id,
+                shirtHex: CUSTOMER_SHIRTS[state.nextVehicleSeq % CUSTOMER_SHIRTS.length],
+                destination: dest,
+                phase: 'to_dest',
+                x: v.x + 1.2,
+                z: v.z - 1.9,
+                heading: Math.PI,
+                walkCycle: 0,
+                originX: v.x + 1.2,
+                originZ: v.z - 1.9,
+                destX: destCoord.x,
+                destZ: destCoord.z,
+                visitTimer: 5.5,
+              });
             }
           }
         }
@@ -1502,7 +1810,7 @@ export function stepStationSimulation(
       }
       remainingVehicles.push(v);
     } else if (v.phase === 'exiting') {
-      const exitTurnSpeed = v.kind === 'truck' ? 0.14 : v.kind === 'pickup' ? 0.18 : 0.2;
+      const exitTurnSpeed = v.kind === 'truck' ? 0.13 : v.kind === 'pickup' ? 0.16 : 0.18;
       v.progress += clampedDt * exitTurnSpeed;
       const prevX = v.x;
       const prevZ = v.z;
@@ -1510,7 +1818,7 @@ export function stepStationSimulation(
         const t = v.progress;
         // Ease-in acceleration pulling slowly out of the pump bay onto the highway
         const u = 0.25 * t + 0.75 * (t * t * (3 - 2 * t));
-        v.x = evalCubicBezier(bay.x, bay.x + 11.0, bay.x + 13.5, bay.x + 24.0, u);
+        v.x = evalCubicBezier(bay.x, bay.x + 13.5, bay.x + 16.5, bay.x + 30.0, u);
         v.z = evalCubicBezier(bay.z, bay.z, HIGHWAY_Z_NEAR, HIGHWAY_Z_NEAR, u);
         const dx = v.x - prevX;
         const dz = v.z - prevZ;
@@ -1524,12 +1832,12 @@ export function stepStationSimulation(
         }
       } else {
         const ramp = Math.min(1, (v.progress - 1) * 1.4);
-        const cruiseSpeed = (v.kind === 'truck' ? 11.2 : 13.8) * (0.55 + 0.45 * ramp);
+        const cruiseSpeed = (v.kind === 'truck' ? 12.2 : 14.8) * (0.55 + 0.45 * ramp);
         v.x += cruiseSpeed * clampedDt;
         v.z = HIGHWAY_Z_NEAR;
         v.heading = steerHeadingToward(v.heading, 0, getVehicleTurnRate(v.kind) * clampedDt);
       }
-      if (v.x < 98) remainingVehicles.push(v);
+      if (v.x < 128) remainingVehicles.push(v);
     }
   }
   state.vehicles = remainingVehicles;
@@ -1656,7 +1964,7 @@ export function stepStationSimulation(
   } else if (clerk.phase === 'fetching' && targetCust) {
     const shelf = STORE_SHELVES.find((s) => s.category === targetCust!.requestedCategory) ?? STORE_SHELVES[1];
     const destX = shelf.x;
-    const destZ = -17.3;
+    const destZ = -25.0;
     const dx = destX - clerk.x;
     const dz = destZ - clerk.z;
     const dist = Math.hypot(dx, dz);
@@ -1676,7 +1984,7 @@ export function stepStationSimulation(
     }
   } else if (clerk.phase === 'returning' && targetCust) {
     // Walk right behind the counter directly across from the customer
-    const destX = Math.max(-13.0, Math.min(-9.0, targetCust.x));
+    const destX = Math.max(-20.2, Math.min(-15.8, targetCust.x));
     const destZ = CLERK_HOME.z;
     const dx = destX - clerk.x;
     const dz = destZ - clerk.z;
@@ -1716,9 +2024,397 @@ export function stepStationSimulation(
     }
   }
 
+  // 9. Step Visible 3D Fuel Tanker Delivery into the West Fuel Storage Tank Yard
+  stepTankerDelivery(state, clampedDt, weatherTrafficMult);
+
+  // 10. Step Drive-Through Automatic Car Wash
+  stepCarWashFacility(state, clampedDt);
+
+  // 11. Step EV Fast-Charging Solar Plaza (3 Stalls)
+  stepEvChargingPlaza(state, clampedDt);
+
+  // 12. Step 2-Bay Tire & Mechanic Garage + Hydraulic Lift + Mechanic NPC
+  stepMechanicGarage(state, clampedDt);
+
+  // 13. Step Highway Weighbridge (Truck Scale)
+  stepTruckWeighbridge(state, clampedDt, weatherTrafficMult);
+
+  // 14. Step Hired Staff NPCs (Forecourt Pump Attendant + Station Cleaner)
+  stepHiredStaff(state, clampedDt);
+
+  // 15. Step Walking Vehicle Drivers strolling between bays, Mart, Restrooms & Diner
+  stepWalkingDrivers(state, clampedDt);
+
   const phaseAfter = state.gamePhase as GamePhase;
   const gameEnded = phaseAfter === 'victory' || phaseAfter === 'gameover';
   return { completedRefuel, refuelRevenue, activePumping, customerLost, gameEnded };
+}
+
+function stepTankerDelivery(state: StationState, dt: number, trafficMult: number): void {
+  const tk = state.tanker;
+  if (tk.phase === 'idle') return;
+
+  if (tk.phase === 'arriving') {
+    tk.progress = Math.min(1, tk.progress + dt * 0.14 * trafficMult);
+    const t = tk.progress;
+    const u = 0.3 * t + 0.7 * (t * t * (3 - 2 * t));
+    const prevX = tk.x;
+    const prevZ = tk.z;
+    tk.x = evalCubicBezier(-108, -74, -56, TANKER_PARK_POS.x, u);
+    tk.z = evalCubicBezier(HIGHWAY_Z_NEAR, HIGHWAY_Z_NEAR, TANKER_PARK_POS.z, TANKER_PARK_POS.z, u);
+    const dx = tk.x - prevX;
+    const dz = tk.z - prevZ;
+    if (dx * dx + dz * dz > 1e-6) {
+      tk.heading = steerHeadingToward(tk.heading, Math.atan2(-dz, dx), 0.7 * dt);
+    }
+    if (tk.progress >= 1) {
+      tk.x = TANKER_PARK_POS.x;
+      tk.z = TANKER_PARK_POS.z;
+      tk.heading = 0;
+      tk.phase = 'pumping';
+      tk.hoseConnected = true;
+      state.activeNotice = 'Fuel tanker hooked up to West Storage Tanks — transferring fuel...';
+      state.noticeTimer = 4.0;
+    }
+  } else if (tk.phase === 'pumping') {
+    tk.hoseConnected = true;
+    const rate = 120 * dt; // 600L in 5 seconds
+    const pAdd = Math.min(tk.petrolPending, rate);
+    const dAdd = Math.min(tk.dieselPending, rate);
+    tk.petrolPending = Math.max(0, tk.petrolPending - pAdd);
+    tk.dieselPending = Math.max(0, tk.dieselPending - dAdd);
+    state.petrolReserve = Math.min(state.maxReserve, +(state.petrolReserve + pAdd).toFixed(1));
+    state.dieselReserve = Math.min(state.maxReserve, +(state.dieselReserve + dAdd).toFixed(1));
+
+    if (tk.petrolPending <= 0.05 && tk.dieselPending <= 0.05) {
+      tk.hoseConnected = false;
+      tk.phase = 'departing';
+      tk.progress = 0;
+      tk.deliveriesCompleted += 1;
+      state.activeNotice = 'Tanker completed delivery (+600L Petrol & +600L Diesel) and is departing.';
+      state.noticeTimer = 4.5;
+    }
+  } else if (tk.phase === 'departing') {
+    tk.progress += dt * 0.13 * trafficMult;
+    const prevX = tk.x;
+    const prevZ = tk.z;
+    if (tk.progress <= 1) {
+      const t = tk.progress;
+      const u = 0.25 * t + 0.75 * (t * t * (3 - 2 * t));
+      tk.x = evalCubicBezier(TANKER_PARK_POS.x, -26, -18, 12, u);
+      tk.z = evalCubicBezier(TANKER_PARK_POS.z, 12, HIGHWAY_Z_NEAR, HIGHWAY_Z_NEAR, u);
+      const dx = tk.x - prevX;
+      const dz = tk.z - prevZ;
+      if (dx * dx + dz * dz > 1e-6) {
+        tk.heading = steerHeadingToward(tk.heading, Math.atan2(-dz, dx), 0.7 * dt);
+      }
+    } else {
+      tk.x += 13.5 * trafficMult * dt;
+      tk.z = HIGHWAY_Z_NEAR;
+      tk.heading = steerHeadingToward(tk.heading, 0, 0.7 * dt);
+    }
+    if (tk.x > 130) {
+      tk.phase = 'idle';
+      tk.x = -112;
+      tk.z = HIGHWAY_Z_NEAR;
+      tk.progress = 0;
+    }
+  }
+}
+
+function stepCarWashFacility(state: StationState, dt: number): void {
+  const cw = state.carWash;
+  if (cw.phase === 'idle') {
+    cw.cooldown -= dt;
+    if (cw.cooldown <= 0) {
+      const colors = [0x2e6b9e, 0xa83e32, 0x3b7a57, 0xc79238, 0xd4dae0];
+      cw.phase = 'entering';
+      cw.progress = 0;
+      cw.x = CAR_WASH_BOUNDS.centerX;
+      cw.z = CAR_WASH_BOUNDS.maxZ + 6.0;
+      cw.carColorHex = colors[cw.washesCompleted % colors.length];
+      cw.washTimer = 5.5;
+    }
+  } else if (cw.phase === 'entering') {
+    cw.progress = Math.min(1, cw.progress + dt * 0.34);
+    cw.z = CAR_WASH_BOUNDS.maxZ + 6.0 - cw.progress * (CAR_WASH_BOUNDS.maxZ + 6.0 - CAR_WASH_BOUNDS.centerZ);
+    if (cw.progress >= 1) {
+      cw.phase = 'washing';
+      cw.z = CAR_WASH_BOUNDS.centerZ;
+      cw.progress = 0;
+    }
+  } else if (cw.phase === 'washing') {
+    cw.washTimer -= dt;
+    cw.progress = Math.min(1, 1 - Math.max(0, cw.washTimer) / 5.5);
+    // Gentle forward glide through the spinning foam rollers
+    cw.z = CAR_WASH_BOUNDS.centerZ + 2.2 - cw.progress * 4.4;
+    if (cw.washTimer <= 0) {
+      cw.phase = 'exiting';
+      cw.progress = 0;
+      cw.washesCompleted += 1;
+      state.cash = +(state.cash + 14).toFixed(2);
+      state.bestCash = Math.max(state.bestCash, state.cash);
+      state.facilitiesRevenue = +(state.facilitiesRevenue + 14).toFixed(2);
+    }
+  } else if (cw.phase === 'exiting') {
+    cw.progress = Math.min(1, cw.progress + dt * 0.35);
+    cw.z = CAR_WASH_BOUNDS.centerZ - 2.2 - cw.progress * 9.0;
+    if (cw.progress >= 1) {
+      cw.phase = 'idle';
+      cw.cooldown = 7.5;
+    }
+  }
+}
+
+function stepEvChargingPlaza(state: StationState, dt: number): void {
+  const evColors = [0xdbe4ec, 0x26756b, 0x3b5878, 0xc7ccd1, 0x2f5f7f];
+  for (const stall of state.evStalls) {
+    if (stall.phase === 'empty') {
+      stall.cooldown -= dt;
+      if (stall.cooldown <= 0) {
+        stall.occupied = true;
+        stall.phase = 'charging';
+        stall.chargePct = 10 + ((stall.chargesCompleted * 17 + stall.stallIndex * 13) % 20);
+        stall.carColorHex = evColors[(stall.chargesCompleted + stall.stallIndex) % evColors.length];
+      }
+    } else if (stall.phase === 'charging') {
+      stall.chargePct = Math.min(100, stall.chargePct + dt * 6.5);
+      if (stall.chargePct >= 100) {
+        stall.chargesCompleted += 1;
+        state.cash = +(state.cash + 16).toFixed(2);
+        state.bestCash = Math.max(state.bestCash, state.cash);
+        state.facilitiesRevenue = +(state.facilitiesRevenue + 16).toFixed(2);
+        stall.phase = 'leaving';
+        stall.cooldown = 1.6;
+      }
+    } else if (stall.phase === 'leaving') {
+      stall.cooldown -= dt;
+      if (stall.cooldown <= 0) {
+        stall.occupied = false;
+        stall.phase = 'empty';
+        stall.chargePct = 0;
+        stall.cooldown = 6.5 + stall.stallIndex * 2.2;
+      }
+    }
+  }
+}
+
+function stepMechanicGarage(state: StationState, dt: number): void {
+  const g = state.garage;
+  if (g.repairActive) {
+    g.repairProgress = Math.min(1, g.repairProgress + dt * 0.085);
+    // Raise hydraulic lift cleanly during first 15%, hold at 1.65m, lower smoothly at end
+    const targetLift =
+      g.repairProgress < 0.15
+        ? (g.repairProgress / 0.15) * 1.65
+        : g.repairProgress > 0.85
+          ? ((1 - g.repairProgress) / 0.15) * 1.65
+          : 1.65;
+    g.liftHeight += (targetLift - g.liftHeight) * Math.min(1, dt * 4.5);
+
+    // Animate Mechanic NPC patrolling around the hydraulic lift inspecting tires & undercarriage
+    const angle = g.repairProgress * Math.PI * 3.5;
+    const targetX = GARAGE_BOUNDS.centerX - 3.2 + Math.cos(angle) * 2.2;
+    const targetZ = GARAGE_BOUNDS.centerZ + Math.sin(angle) * 2.1;
+    const dx = targetX - g.mechanicX;
+    const dz = targetZ - g.mechanicZ;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 0.05) {
+      const step = Math.min(dist, 2.2 * dt);
+      g.mechanicX += (dx / dist) * step;
+      g.mechanicZ += (dz / dist) * step;
+      g.mechanicHeading = Math.atan2(dx, dz);
+      g.mechanicWalkCycle += step * 2.4;
+    }
+
+    if (g.repairProgress >= 1) {
+      g.repairActive = false;
+      g.liftHeight = 0;
+      g.repairsCompleted += 1;
+      g.cooldown = 8.0;
+      state.cash = +(state.cash + 24).toFixed(2);
+      state.bestCash = Math.max(state.bestCash, state.cash);
+      state.facilitiesRevenue = +(state.facilitiesRevenue + 24).toFixed(2);
+    }
+  } else {
+    g.liftHeight = Math.max(0, g.liftHeight - dt * 1.2);
+    g.cooldown -= dt;
+    if (g.cooldown <= 0) {
+      const colors = [0xb8402e, 0x3f6482, 0x6b7042, 0xc78936];
+      g.repairActive = true;
+      g.repairProgress = 0;
+      g.carColorHex = colors[g.repairsCompleted % colors.length];
+    }
+  }
+}
+
+function stepTruckWeighbridge(state: StationState, dt: number, trafficMult: number): void {
+  const wb = state.weighbridge;
+  if (wb.phase === 'empty') {
+    wb.cooldown -= dt;
+    if (wb.cooldown <= 0) {
+      const colors = [0x456078, 0x8f432b, 0x4b6346, 0x735b3c];
+      wb.phase = 'arriving';
+      wb.progress = 0;
+      wb.x = WEIGHBRIDGE_BOUNDS.minX - 10.0;
+      wb.z = WEIGHBRIDGE_BOUNDS.centerZ;
+      wb.truckColorHex = colors[wb.trucksWeighed % colors.length];
+      wb.tonnage = +(19.2 + ((wb.trucksWeighed * 5.7) % 19.4)).toFixed(1);
+    }
+  } else if (wb.phase === 'arriving') {
+    wb.progress = Math.min(1, wb.progress + dt * 0.32 * trafficMult);
+    wb.x = WEIGHBRIDGE_BOUNDS.minX - 10.0 + wb.progress * (WEIGHBRIDGE_BOUNDS.centerX - (WEIGHBRIDGE_BOUNDS.minX - 10.0));
+    if (wb.progress >= 1) {
+      wb.x = WEIGHBRIDGE_BOUNDS.centerX;
+      wb.phase = 'weighing';
+      wb.weighTimer = 5.0;
+    }
+  } else if (wb.phase === 'weighing') {
+    wb.weighTimer -= dt;
+    if (wb.weighTimer <= 0) {
+      wb.phase = 'departing';
+      wb.progress = 0;
+      wb.trucksWeighed += 1;
+      state.cash = +(state.cash + 12).toFixed(2);
+      state.bestCash = Math.max(state.bestCash, state.cash);
+      state.facilitiesRevenue = +(state.facilitiesRevenue + 12).toFixed(2);
+    }
+  } else if (wb.phase === 'departing') {
+    wb.progress = Math.min(1, wb.progress + dt * 0.34 * trafficMult);
+    wb.x = WEIGHBRIDGE_BOUNDS.centerX + wb.progress * 18.0;
+    if (wb.progress >= 1) {
+      wb.phase = 'empty';
+      wb.cooldown = 8.5;
+    }
+  }
+}
+
+function stepHiredStaff(state: StationState, dt: number): void {
+  const walkSpeed = 4.2;
+  for (const s of state.staff) {
+    if (!s.hired) continue;
+    s.speed = 0;
+
+    if (s.role === 'attendant') {
+      // Find first waiting or refueling bay vehicle to assist
+      const activeVeh =
+        state.vehicles.find((v) => v.bayIndex !== null && v.phase === 'waiting') ??
+        state.vehicles.find((v) => v.bayIndex !== null && v.phase === 'refueling');
+      if (activeVeh && activeVeh.bayIndex !== null) {
+        const bay = BAY_POSITIONS[activeVeh.bayIndex];
+        s.targetX = bay.x + 1.1;
+        s.targetZ = bay.z - 2.9;
+        s.taskLabel = `Assisting Bay ${activeVeh.bayIndex + 1}`;
+        const dist = Math.hypot(s.targetX - s.x, s.targetZ - s.z);
+        if (dist < 0.7 && activeVeh.phase === 'waiting') {
+          const reserve = activeVeh.fuelType === 'petrol' ? state.petrolReserve : state.dieselReserve;
+          if (reserve > 1) {
+            activeVeh.phase = 'refueling';
+            // Award small staff hospitality bonus
+            state.cash = +(state.cash + 4).toFixed(2);
+            state.bestCash = Math.max(state.bestCash, state.cash);
+          }
+        }
+      } else {
+        s.targetX = -5.5;
+        s.targetZ = 1.2;
+        s.taskLabel = 'Monitoring 4 pump bays';
+      }
+    } else if (s.role === 'cleaner') {
+      // Automatically patrol between Outdoor Restrooms, Diner, and Forecourt keeping them spotless!
+      if (state.maintenance.restroomHealth < 92) {
+        s.targetX = RESTROOM_BOUNDS.centerX;
+        s.targetZ = RESTROOM_BOUNDS.frontZ + 0.6;
+        s.taskLabel = 'Servicing Restrooms';
+        if (Math.hypot(s.targetX - s.x, s.targetZ - s.z) < 1.2) {
+          state.maintenance.restroomHealth = Math.min(100, state.maintenance.restroomHealth + dt * 18);
+        }
+      } else if (state.maintenance.cleanliness < 92) {
+        s.targetX = -4.0;
+        s.targetZ = -9.5;
+        s.taskLabel = 'Sweeping Forecourt';
+        if (Math.hypot(s.targetX - s.x, s.targetZ - s.z) < 1.5) {
+          state.maintenance.cleanliness = Math.min(100, state.maintenance.cleanliness + dt * 20);
+        }
+      } else {
+        // Gentle patrol between Diner & Restrooms
+        s.actionTimer += dt;
+        const patrolEast = Math.sin(s.actionTimer * 0.25) > 0;
+        s.targetX = patrolEast ? RESTROOM_BOUNDS.centerX - 2.0 : DINER_BOUNDS.centerX + 2.0;
+        s.targetZ = -17.5;
+        s.taskLabel = 'Patrolling plaza';
+      }
+    }
+
+    const dx = s.targetX - s.x;
+    const dz = s.targetZ - s.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 0.14) {
+      const step = Math.min(dist, walkSpeed * dt);
+      s.x += (dx / dist) * step;
+      s.z += (dz / dist) * step;
+      s.heading = Math.atan2(dx, dz);
+      s.speed = walkSpeed;
+      s.walkCycle += step * 2.4;
+    }
+  }
+}
+
+function stepWalkingDrivers(state: StationState, dt: number): void {
+  const walkSpeed = 2.9;
+  const remaining: typeof state.walkingDrivers = [];
+  let dinersAtDeck = 0;
+
+  for (const d of state.walkingDrivers) {
+    if (d.phase === 'to_dest') {
+      const dx = d.destX - d.x;
+      const dz = d.destZ - d.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.35) {
+        d.x = d.destX;
+        d.z = d.destZ;
+        d.heading = Math.PI;
+        d.phase = 'visiting';
+        if (d.destination === 'diner') {
+          state.diner.dinersServed += 1;
+          state.cash = +(state.cash + 7).toFixed(2);
+          state.bestCash = Math.max(state.bestCash, state.cash);
+          state.facilitiesRevenue = +(state.facilitiesRevenue + 7).toFixed(2);
+        }
+      } else {
+        const step = Math.min(dist, walkSpeed * dt);
+        d.x += (dx / dist) * step;
+        d.z += (dz / dist) * step;
+        d.heading = Math.atan2(dx, dz);
+        d.walkCycle += step * 2.4;
+      }
+      remaining.push(d);
+    } else if (d.phase === 'visiting') {
+      if (d.destination === 'diner') dinersAtDeck += 1;
+      d.visitTimer -= dt;
+      if (d.visitTimer <= 0) {
+        d.phase = 'returning';
+      }
+      remaining.push(d);
+    } else {
+      const dx = d.originX - d.x;
+      const dz = d.originZ - d.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.45) {
+        // Re-entered vehicle cleanly
+        continue;
+      }
+      const step = Math.min(dist, walkSpeed * 1.15 * dt);
+      d.x += (dx / dist) * step;
+      d.z += (dz / dist) * step;
+      d.heading = Math.atan2(dx, dz);
+      d.walkCycle += step * 2.4;
+      remaining.push(d);
+    }
+  }
+
+  state.walkingDrivers = remaining;
+  state.diner.activeDiners = 2 + dinersAtDeck;
 }
 
 function evalCubicBezier(p0: number, p1: number, p2: number, p3: number, t: number): number {

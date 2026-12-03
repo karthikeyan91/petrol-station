@@ -7,6 +7,7 @@ export interface VehicleRig {
   wheels: THREE.Mesh[];
   headlightMat: THREE.MeshStandardMaterial;
   taillightMat: THREE.MeshStandardMaterial;
+  headlightBeamMat: THREE.MeshBasicMaterial;
   beaconMat: THREE.MeshStandardMaterial;
   hitbox: THREE.Mesh;
 }
@@ -608,6 +609,16 @@ export function buildVehicleMesh(
     roughness: 0.28,
   });
 
+  // Soft additive nighttime headlight road-glow beams ahead of the vehicle
+  const headlightBeamMat = new THREE.MeshBasicMaterial({
+    color: 0xffe6b3,
+    transparent: true,
+    opacity: 0.0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+
   // Ground contact shadow disc
   const shadowMat = new THREE.MeshBasicMaterial({
     map: textures.contactShadowMap,
@@ -955,6 +966,19 @@ export function buildVehicleMesh(
 
   group.add(shadow);
 
+  // Twin low-lying additive headlight beam cones extending forward along +X (bright at night!)
+  const noseX = kind === 'truck' ? 3.55 : kind === 'pickup' ? 2.4 : 2.2;
+  const beamHalfZ = kind === 'truck' ? 0.78 : 0.62;
+  const beamLen = kind === 'truck' ? 7.2 : 5.6;
+  const beamGeo = new THREE.ConeGeometry(kind === 'truck' ? 1.45 : 1.15, beamLen, 8, 1, true);
+  beamGeo.rotateZ(Math.PI / 2);
+  for (const bz of [-beamHalfZ, beamHalfZ]) {
+    const beam = new THREE.Mesh(beamGeo, headlightBeamMat);
+    beam.scale.set(1, 0.08, 1);
+    beam.position.set(noseX + beamLen * 0.5, 0.24, bz);
+    group.add(beam);
+  }
+
   // Invisible simplified raycast hitbox for click-to-refuel interaction
   const hitbox = new THREE.Mesh(
     new THREE.BoxGeometry(hitW, hitH, hitD),
@@ -964,5 +988,5 @@ export function buildVehicleMesh(
   hitbox.userData = { interactType: 'vehicle', vehicleId };
   group.add(hitbox);
 
-  return { group, wheels, headlightMat, taillightMat, beaconMat, hitbox };
+  return { group, wheels, headlightMat, taillightMat, headlightBeamMat, beaconMat, hitbox };
 }

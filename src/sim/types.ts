@@ -158,6 +158,115 @@ export interface AssetSpec {
   chunkCostMs: number;
 }
 
+export type WeatherMode = 'clear' | 'rain' | 'dust' | 'fog';
+
+export type StaffRole = 'attendant' | 'cleaner';
+
+export interface HiredStaffState {
+  role: StaffRole;
+  name: string;
+  hired: boolean;
+  x: number;
+  z: number;
+  heading: number;
+  speed: number;
+  walkCycle: number;
+  targetX: number;
+  targetZ: number;
+  taskLabel: string;
+  actionTimer: number;
+}
+
+export type WalkingDriverDest = 'mart' | 'restroom' | 'diner';
+
+export interface WalkingDriverState {
+  id: string;
+  vehicleId: string;
+  shirtHex: number;
+  destination: WalkingDriverDest;
+  phase: 'to_dest' | 'visiting' | 'returning';
+  x: number;
+  z: number;
+  heading: number;
+  walkCycle: number;
+  originX: number;
+  originZ: number;
+  destX: number;
+  destZ: number;
+  visitTimer: number;
+}
+
+export type TankerPhase = 'idle' | 'arriving' | 'pumping' | 'departing';
+
+export interface TankerDeliveryState {
+  phase: TankerPhase;
+  x: number;
+  z: number;
+  heading: number;
+  progress: number;
+  hoseConnected: boolean;
+  petrolPending: number;
+  dieselPending: number;
+  deliveriesCompleted: number;
+}
+
+export type CarWashPhase = 'idle' | 'entering' | 'washing' | 'exiting';
+
+export interface CarWashState {
+  phase: CarWashPhase;
+  x: number;
+  z: number;
+  progress: number;
+  carColorHex: number;
+  washTimer: number;
+  cooldown: number;
+  washesCompleted: number;
+}
+
+export interface EvStallState {
+  stallIndex: number;
+  occupied: boolean;
+  phase: 'empty' | 'charging' | 'leaving';
+  carColorHex: number;
+  chargePct: number; // 0..100
+  x: number;
+  z: number;
+  cooldown: number;
+  chargesCompleted: number;
+}
+
+export interface GarageState {
+  repairActive: boolean;
+  repairProgress: number; // 0..1
+  liftHeight: number; // 0..1.75m
+  carColorHex: number;
+  cooldown: number;
+  repairsCompleted: number;
+  mechanicX: number;
+  mechanicZ: number;
+  mechanicHeading: number;
+  mechanicWalkCycle: number;
+}
+
+export type WeighbridgePhase = 'empty' | 'arriving' | 'weighing' | 'departing';
+
+export interface WeighbridgeState {
+  phase: WeighbridgePhase;
+  truckColorHex: number;
+  x: number;
+  z: number;
+  progress: number;
+  weighTimer: number;
+  tonnage: number; // metric tons (e.g. 28.4)
+  cooldown: number;
+  trucksWeighed: number;
+}
+
+export interface DinerState {
+  dinersServed: number;
+  activeDiners: number;
+}
+
 export type CameraPresetId =
   | 'follow'
   | 'overview'
@@ -165,7 +274,12 @@ export type CameraPresetId =
   | 'sign'
   | 'store'
   | 'restroom'
-  | 'highway';
+  | 'highway'
+  | 'carwash'
+  | 'ev'
+  | 'diner'
+  | 'garage'
+  | 'weighbridge';
 
 export type QualityTier = 'auto' | 'balanced' | 'high';
 
@@ -214,9 +328,19 @@ export interface StationState {
   totalLitersPumped: number;
   timeOfDay: number; // 0..24 hours (dynamic day-night clock)
   dayNightCycle: boolean;
+  weather: WeatherMode;
   maintenance: StationMaintenance;
   player: PlayerAvatarState;
   clerk: CounterClerkState;
+  staff: HiredStaffState[];
+  walkingDrivers: WalkingDriverState[];
+  tanker: TankerDeliveryState;
+  carWash: CarWashState;
+  evStalls: EvStallState[];
+  garage: GarageState;
+  weighbridge: WeighbridgeState;
+  diner: DinerState;
+  facilitiesRevenue: number;
   vehicles: SimVehicle[];
   customers: StoreCustomer[];
   storeItems: StoreItem[];

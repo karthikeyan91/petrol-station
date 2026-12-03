@@ -4,6 +4,8 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  CloudFog,
+  CloudRain,
   DoorClosed,
   DoorOpen,
   Hand,
@@ -16,6 +18,7 @@ import {
   Trophy,
   Volume2,
   VolumeX,
+  Wind,
   Wrench,
   X,
   Zap,
@@ -35,8 +38,10 @@ import type {
   GamePhase,
   ProjectedLabel,
   RefuelMode,
+  StaffRole,
   StationState,
   StoreCategory,
+  WeatherMode,
   ZoneId,
 } from './sim/types';
 import { ZONES } from './sim/zones';
@@ -137,6 +142,9 @@ export default function App() {
     document.body.dataset.outpostHealth = String(getOutpostHealthScore(station));
     document.body.dataset.timeOfDay = dn.clockText;
     document.body.dataset.dayPhase = dn.phaseLabel;
+    document.body.dataset.weather = station.weather;
+    document.body.dataset.tankerPhase = station.tanker.phase;
+    document.body.dataset.facilitiesRevenue = String(Math.round(station.facilitiesRevenue));
     const waitingCount = station.vehicles.filter((v) => v.phase === 'waiting').length;
     document.body.dataset.waitingVehicles = String(waitingCount);
   }, [station, storeOpen]);
@@ -247,6 +255,29 @@ export default function App() {
     controllerRef.current?.toggleDayNight();
   }, []);
 
+  const handleSetWeather = useCallback((weather: WeatherMode) => {
+    controllerRef.current?.setWeather(weather);
+  }, []);
+
+  const handleCycleWeather = useCallback(() => {
+    const order: WeatherMode[] = ['clear', 'rain', 'dust', 'fog'];
+    const idx = order.indexOf(station.weather);
+    const next = order[(idx + 1) % order.length];
+    controllerRef.current?.setWeather(next);
+  }, [station.weather]);
+
+  const handleHireStaff = useCallback((role: StaffRole) => {
+    controllerRef.current?.triggerHireStaff(role);
+  }, []);
+
+  const handleTriggerCarWash = useCallback(() => {
+    controllerRef.current?.triggerCarWashRun();
+  }, []);
+
+  const handleTriggerGarageRepair = useCallback(() => {
+    controllerRef.current?.triggerGarageRepairRun();
+  }, []);
+
   const activeZoneCfg = ZONES[station.activeZone];
   const dayNight = computeDayNightState(station.timeOfDay);
   const isNight = dayNight.nightFactor >= 0.45;
@@ -272,9 +303,9 @@ export default function App() {
               Duskline Petrol Bunk
             </h1>
             <p className="mt-3 text-sm text-[#cbb59d] leading-relaxed">
-              Look after a spacious rural highway petrol bunk, Highway Mart, and roadside
-              restrooms from bright Noon daylight into starry night. Keep the pumps tuned,
-              sign steady, restrooms clean, and shelves stocked.
+              Run a full highway travel plaza — 4-bay fuel canopy, Highway Mart, Drive-Through Car
+              Wash, EV Solar Plaza, Roadside Diner, Mechanic Garage, and Truck Weighbridge — from
+              starry night into crisp daylight and live highway weather.
             </p>
 
             {/* Starting Refueling Mode Selector */}
@@ -527,6 +558,35 @@ export default function App() {
               )}
             </button>
 
+            {/* Quick Weather Cycle Switch */}
+            <button
+              type="button"
+              onClick={handleCycleWeather}
+              aria-label={`Weather mode: ${station.weather}. Click to change weather`}
+              title="Cycle Weather (Clear / Rain / Dust / Fog)"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-md border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                station.weather === 'rain'
+                  ? 'bg-[#192c3b] hover:bg-[#223d52] border-[#4f8ab8] text-[#d6efff]'
+                  : station.weather === 'dust'
+                    ? 'bg-[#382718] hover:bg-[#4a3420] border-[#b87b42] text-[#fae0c3]'
+                    : station.weather === 'fog'
+                      ? 'bg-[#272f36] hover:bg-[#343f47] border-[#7b8e9e] text-[#e3ecf2]'
+                      : 'bg-[rgba(20,15,12,0.9)] hover:bg-[#31241b] border-[#4f3828] text-[#e6d5c3]'
+              }`}
+            >
+              {station.weather === 'rain' && <CloudRain className="w-3.5 h-3.5 text-[#7cc8f5]" />}
+              {station.weather === 'dust' && <Wind className="w-3.5 h-3.5 text-[#e8a866]" />}
+              {station.weather === 'fog' && <CloudFog className="w-3.5 h-3.5 text-[#c9d6de]" />}
+              {station.weather === 'clear' && <Sun className="w-3.5 h-3.5 text-[#f0c56e]" />}
+              {station.weather === 'clear'
+                ? 'Clear'
+                : station.weather === 'rain'
+                  ? 'Rain'
+                  : station.weather === 'dust'
+                    ? 'Dust'
+                    : 'Fog'}
+            </button>
+
             {/* Instant Auto / Manual Refuel Mode Switch */}
             <button
               type="button"
@@ -642,6 +702,10 @@ export default function App() {
             onServiceRestroom={() => controllerRef.current?.triggerServiceRestroom()}
             onSetTimeOfDay={handleSetTimeOfDay}
             onToggleDayNightCycle={handleToggleDayNightCycle}
+            onSetWeather={handleSetWeather}
+            onHireStaff={handleHireStaff}
+            onTriggerCarWash={handleTriggerCarWash}
+            onTriggerGarageRepair={handleTriggerGarageRepair}
             onOpenStore={() => setStoreOpen(true)}
             onTriggerInteract={() => controllerRef.current?.triggerInteract()}
             onCameraPreset={handleCameraPreset}
