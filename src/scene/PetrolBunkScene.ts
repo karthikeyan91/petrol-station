@@ -6,6 +6,7 @@ import { StationAudioEngine } from '../sim/audio';
 import {
   BAY_POSITIONS,
   cleanForecourt,
+  computeDayNightState,
   computeSignFlicker,
   createInitialStationState,
   movePlayerStoreToggle,
@@ -16,14 +17,18 @@ import {
   restockStoreItem,
   serveStoreCustomer,
   servicePumps,
+  serviceRestroom,
   serviceSignElectrical,
+  setDayNightCycle,
   setRefuelMode,
+  setTimeOfDay,
   spawnRefuelingVehicle,
   spawnStoreCustomer,
   startRefuelingBay,
   stepStationSimulation,
   STORE_BOUNDS,
   STORE_SHELVES,
+  toggleDayNightMode,
   triggerContextInteract,
 } from '../sim/stationSim';
 import type {
@@ -43,6 +48,7 @@ import { ZONES } from '../sim/zones';
 import { animateCharacterRig, buildCharacterRig, type CharacterRig } from './characters';
 import {
   buildConvenienceStore,
+  buildOutdoorRestroom,
   buildPetrolBunkCanopy,
   buildPylonSign,
   buildRuralZoneEnvironment,
@@ -63,16 +69,18 @@ interface CameraPreset {
 }
 
 const CAMERA_PRESETS: Record<CameraPresetId, CameraPreset> = {
-  follow: { pos: [-11.5, 9.2, 10.4], target: [-4.2, 1.3, -2.4] },
-  overview: { pos: [-19.8, 8.4, 24.8], target: [0.4, 2.5, 2.0] },
-  pumps: { pos: [-9.8, 3.8, 10.6], target: [0.0, 2.0, 2.4] },
-  sign: { pos: [3.2, 6.2, 18.8], target: [12.4, 7.6, 8.0] },
-  store: { pos: [-4.2, 6.2, -3.1], target: [-4.2, 1.0, -9.8] },
-  highway: { pos: [-29.0, 2.6, 17.5], target: [4.5, 3.6, 5.2] },
+  follow: { pos: [-21.5, 11.2, 11.0], target: [-11.0, 1.4, -6.4] },
+  overview: { pos: [-25.0, 21.5, 42.5], target: [2.5, 2.0, -3.5] },
+  pumps: { pos: [-16.0, 5.4, 15.8], target: [0.0, 2.0, 4.6] },
+  sign: { pos: [11.5, 7.2, 24.5], target: [24.5, 7.6, 11.8] },
+  store: { pos: [-11.0, 7.6, -5.2], target: [-11.0, 1.0, -16.2] },
+  restroom: { pos: [17.8, 4.6, -3.6], target: [15.5, 1.7, -14.8] },
+  highway: { pos: [-44.0, 3.6, 25.0], target: [4.0, 3.5, 6.0] },
 };
 
 // Scratch objects outside the render loop (zero GC in tick)
 const _sunDir = new THREE.Vector3();
+const _moonDir = new THREE.Vector3();
 const _targetPos = new THREE.Vector3();
 const _targetLook = new THREE.Vector3();
 const _moveRight = new THREE.Vector3();
@@ -85,6 +93,27 @@ const _horizonCol = new THREE.Color();
 const _zenithCol = new THREE.Color();
 const _midCol = new THREE.Color();
 const _sunCol = new THREE.Color();
+const _hemiSkyCol = new THREE.Color();
+const _hemiGroundCol = new THREE.Color();
+const _tmpCol = new THREE.Color();
+
+const NOON_ZENITH = new THREE.Color(0x3a77bd);
+const NOON_MID = new THREE.Color(0x8ec0ec);
+const NOON_HORIZON = new THREE.Color(0xe1ebf4);
+const NOON_SUN = new THREE.Color(0xfffef8);
+const NOON_HEMI_SKY = new THREE.Color(0xdceeff);
+
+const GOLDEN_ZENITH = new THREE.Color(0x304c7a);
+const GOLDEN_MID = new THREE.Color(0xb87654);
+const GOLDEN_HORIZON = new THREE.Color(0xe6ac78);
+const GOLDEN_SUN = new THREE.Color(0xffd79e);
+
+const NIGHT_ZENITH = new THREE.Color(0x070b17);
+const NIGHT_MID = new THREE.Color(0x10192e);
+const NIGHT_HORIZON = new THREE.Color(0x1a2740);
+const MOON_LIGHT_COL = new THREE.Color(0x9bb8e8);
+const NIGHT_HEMI_SKY = new THREE.Color(0x243454);
+const NIGHT_HEMI_GROUND = new THREE.Color(0x141926);
 
 function detectSoftwareWebGL(): boolean {
   try {
@@ -126,6 +155,8 @@ export class PetrolBunkSceneController {
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly canopyLights: THREE.PointLight[] = [];
   private readonly storeLight: THREE.PointLight;
+  private readonly restroomLight: THREE.PointLight;
+  private readonly restroomSconceMat: THREE.MeshStandardMaterial;
   private readonly fog: THREE.FogExp2;
   private readonly skyMat: THREE.ShaderMaterial;
   private readonly beamMat: THREE.ShaderMaterial;
@@ -142,9 +173,12 @@ export class PetrolBunkSceneController {
   private readonly storeRoofCutawayGroup: THREE.Group;
   private readonly staticInteractables: THREE.Object3D[] = [];
   private readonly shelfInteractables: THREE.Object3D[] = [];
+  private readonly shelfProductSlots: Record<StoreCategory, THREE.Object3D[]>;
+  private currentLampBoost = 0.25;
 
-  // Walkable player attendant + walk-in store customers
+  // Walkable player attendant + store counter clerk + walk-in store customers
   private readonly playerRig: CharacterRig;
+  private readonly clerkRig: CharacterRig;
   private readonly customerRigs = new Map<string, CharacterRig>();
   private readonly customerGroup = new THREE.Group();
 
@@ -197,7 +231,7 @@ export class PetrolBunkSceneController {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.02;
     this.renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2),
     );
@@ -217,7 +251,7 @@ export class PetrolBunkSceneController {
     this.scene = new THREE.Scene();
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.42;
+    this.scene.environmentIntensity = 0.45;
     pmrem.dispose();
 
     const zone = ZONES.mile44;
@@ -225,10 +259,10 @@ export class PetrolBunkSceneController {
     this.scene.fog = this.fog;
     this.scene.background = new THREE.Color(zone.horizonColor);
 
-    // 3. Camera & OrbitControls
+    // 3. Camera & OrbitControls (scaled for 3x larger petrol station grounds)
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(46, width / Math.max(height, 1), 0.3, 320);
+    this.camera = new THREE.PerspectiveCamera(46, width / Math.max(height, 1), 0.3, 440);
     const startPreset = CAMERA_PRESETS[this.activeCameraPreset];
     this.camera.position.set(...startPreset.pos);
 
@@ -238,9 +272,9 @@ export class PetrolBunkSceneController {
     this.controls.dampingFactor = 0.06;
     this.controls.maxPolarAngle = Math.PI * 0.485;
     this.controls.minPolarAngle = 0.14;
-    this.controls.minDistance = 5.0;
-    this.controls.maxDistance = 54;
-    this.controls.panSpeed = 0.7;
+    this.controls.minDistance = 5.5;
+    this.controls.maxDistance = 88;
+    this.controls.panSpeed = 0.85;
     this.controls.addEventListener('start', () => {
       this.cameraTransitionActive = false;
       if (this.activeCameraPreset === 'follow') {
@@ -255,39 +289,39 @@ export class PetrolBunkSceneController {
       : Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     this.textures = createProceduralTextures(maxAniso);
 
-    // 5. Sunset Sky Dome
+    // 5. Dynamic 24-Hour Day-Night Sky Dome
     this.skyMat = createSunsetSkyMaterial();
-    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(195, 24, 16), this.skyMat);
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(265, 28, 18), this.skyMat);
     this.scene.add(skyDome);
 
-    // 6. Lighting Rig (1 shadow-casting sunset key + cool dusk HemisphereLight + local PointLights)
-    this.sunLight = new THREE.DirectionalLight(0xff9c52, 2.75);
+    // 6. Lighting Rig (Crisp natural Noon sun key + Daylight HemisphereLight + auto-scaled Night/Dusk PointLights)
+    this.sunLight = new THREE.DirectionalLight(0xfffef8, 2.9);
     this.sunLight.castShadow = !this.isSoftwareGl;
     this.sunLight.shadow.mapSize.set(1024, 1024);
     this.sunLight.shadow.camera.near = 5;
-    this.sunLight.shadow.camera.far = 110;
-    const d = 26;
+    this.sunLight.shadow.camera.far = 165;
+    const d = 42;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
     this.sunLight.shadow.bias = -0.0005;
-    this.sunLight.shadow.normalBias = 0.025;
+    this.sunLight.shadow.normalBias = 0.03;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    this.hemiLight = new THREE.HemisphereLight(0x52658c, 0x6b4228, 0.92);
+    this.hemiLight = new THREE.HemisphereLight(0xdceeff, 0x9c988d, 1.15);
     this.scene.add(this.hemiLight);
 
-    // Two warm fluorescent canopy bay point lights
-    for (const bx of [-3.4, 3.4]) {
-      const bayLight = new THREE.PointLight(0xffcb88, 12.5, 18, 1.55);
-      bayLight.position.set(bx, 5.1, 2.2);
+    // Two crisp daylight-white fluorescent canopy bay point lights (brighten automatically at dusk/night)
+    for (const bx of [-6.2, 6.2]) {
+      const bayLight = new THREE.PointLight(0xf4f8ff, 4.0, 36, 1.4);
+      bayLight.position.set(bx, 5.5, 3.2);
       this.scene.add(bayLight);
       this.canopyLights.push(bayLight);
     }
 
-    // 7. Build Core Petrol Bunk Structures (Canopy + Pumps, Enterable Roadside Store, Flickering Pylon Sign)
+    // 7. Build Core Petrol Bunk Structures (3x Enlarged Canopy + Pumps, Highway Mart, Outdoor Restroom, Pylon Sign)
     const canopy = buildPetrolBunkCanopy(this.textures);
     this.bayLightMats = canopy.bayLightMats;
     this.scene.add(canopy.group);
@@ -296,9 +330,16 @@ export class PetrolBunkSceneController {
     const store = buildConvenienceStore(this.textures);
     this.storeRoofCutawayGroup = store.roofCutawayGroup;
     this.storeLight = store.storeLight;
+    this.shelfProductSlots = store.shelfProductSlots;
     this.scene.add(store.group);
     this.staticInteractables.push(store.storeHitbox);
     this.shelfInteractables.push(...store.shelfHitboxes);
+
+    const restroom = buildOutdoorRestroom(this.textures);
+    this.restroomLight = restroom.restroomLight;
+    this.restroomSconceMat = restroom.sconceBulbMat;
+    this.scene.add(restroom.group);
+    this.staticInteractables.push(restroom.restroomHitbox);
 
     const pylon = buildPylonSign(this.textures);
     this.pylonSignMat = pylon.signEmissiveMat;
@@ -306,7 +347,7 @@ export class PetrolBunkSceneController {
     this.pylonLight = pylon.signLight;
     this.scene.add(pylon.group);
 
-    // 8. Volumetric Low-Hanging Sunbeam Cones slanting across canopy, pumps, and pylon
+    // 8. Volumetric Sunbeam Cones (visible only during golden hour / dawn & sunset, hidden at clean white Noon)
     this.beamMat = createVolumetricBeamMaterial();
     this.beamGroup = new THREE.Group();
     const beamConfigs: ReadonlyArray<{
@@ -315,11 +356,11 @@ export class PetrolBunkSceneController {
       botR: number;
       len: number;
     }> = [
-      { pos: [-7.0, 7.8, 0.5], topR: 1.5, botR: 5.2, len: 26 },
-      { pos: [1.2, 7.6, 3.8], topR: 1.4, botR: 4.8, len: 25 },
-      { pos: [10.8, 9.2, 7.2], topR: 1.7, botR: 5.6, len: 28 },
-      { pos: [-14.2, 7.0, 8.8], topR: 1.4, botR: 4.8, len: 24 },
-      { pos: [5.5, 7.2, -3.5], topR: 1.2, botR: 4.2, len: 23 },
+      { pos: [-12.0, 9.2, 1.5], topR: 1.8, botR: 6.2, len: 32 },
+      { pos: [2.4, 8.8, 5.2], topR: 1.7, botR: 5.8, len: 30 },
+      { pos: [18.5, 10.2, 9.8], topR: 2.0, botR: 6.5, len: 34 },
+      { pos: [-22.0, 8.4, 12.0], topR: 1.7, botR: 5.8, len: 28 },
+      { pos: [11.5, 8.5, -8.0], topR: 1.5, botR: 5.0, len: 28 },
     ];
     for (const cfg of beamConfigs) {
       const geo = new THREE.CylinderGeometry(cfg.topR, cfg.botR, cfg.len, 14, 1, true);
@@ -329,16 +370,16 @@ export class PetrolBunkSceneController {
     }
     this.scene.add(this.beamGroup);
 
-    // 9. Subtle Heat Shimmer Ribbons hovering over sun-baked asphalt & pump apron
+    // 9. Subtle Heat Shimmer Ribbons hovering over sun-baked highway asphalt & expanded apron
     this.shimmerMat = createHeatShimmerMaterial();
     this.shimmerGroup = new THREE.Group();
     const shimmerSpecs: ReadonlyArray<[number, number, number, number]> = [
-      [-14, 1.0, 14.5, 0.0],
-      [14, 1.0, 15.8, 0.05],
-      [0, 0.9, 9.2, -0.04],
-      [-2, 1.0, 19.2, 0.02],
+      [-22, 1.0, 20.4, 0.0],
+      [22, 1.0, 21.8, 0.04],
+      [0, 0.9, 13.5, -0.03],
+      [-4, 1.0, 25.2, 0.02],
     ];
-    const shimmerGeo = new THREE.PlaneGeometry(24, 2.1, 16, 4);
+    const shimmerGeo = new THREE.PlaneGeometry(32, 2.2, 16, 4);
     for (const [sx, sy, sz, rotY] of shimmerSpecs) {
       const ribbon = new THREE.Mesh(shimmerGeo, this.shimmerMat);
       ribbon.position.set(sx, sy, sz);
@@ -347,14 +388,14 @@ export class PetrolBunkSceneController {
     }
     this.scene.add(this.shimmerGroup);
 
-    // 10. Drifting Golden Dust Motes
+    // 10. Subtle Ambient Air Motes across the 3x station grounds
     const dustCount = 190;
     const dustPos = new Float32Array(dustCount * 3);
     const dustSeed = new Float32Array(dustCount);
     for (let i = 0; i < dustCount; i++) {
-      dustPos[i * 3] = (Math.random() - 0.5) * 44;
-      dustPos[i * 3 + 1] = 0.5 + Math.random() * 8.5;
-      dustPos[i * 3 + 2] = -10 + Math.random() * 34;
+      dustPos[i * 3] = (Math.random() - 0.5) * 74;
+      dustPos[i * 3 + 1] = 0.5 + Math.random() * 9.5;
+      dustPos[i * 3 + 2] = -20 + Math.random() * 48;
       dustSeed[i] = Math.random();
     }
     const dustGeo = new THREE.BufferGeometry();
@@ -366,9 +407,11 @@ export class PetrolBunkSceneController {
     dustPoints.frustumCulled = false;
     this.scene.add(dustPoints);
 
-    // 11. Walkable Station Attendant Rig + Customer Group + Vehicle Group
+    // 11. Walkable Station Attendant Rig + Store Counter Clerk Rig + Customer Group + Vehicle Group
     this.playerRig = buildCharacterRig(0xc95d22, true, this.textures.contactShadowMap);
     this.scene.add(this.playerRig.group);
+    this.clerkRig = buildCharacterRig(0x2a6c7a, false, this.textures.contactShadowMap);
+    this.scene.add(this.clerkRig.group);
     this.scene.add(this.customerGroup);
     this.scene.add(this.vehicleGroup);
 
@@ -381,10 +424,11 @@ export class PetrolBunkSceneController {
     this.mountZoneGeometry(ZONES.mile44);
     void this.assetManager.transitionToZone('mile44', { chunkScale: 0.4 });
 
-    // Apply initial atmosphere & sync initial actors
+    // Apply initial atmosphere & sync initial actors + stocked store shelves
     this.applyAtmosphereToScene();
     this.syncVehicleMeshes(0);
     this.syncCharacterMeshes();
+    this.syncShelfProducts();
 
     // Pre-warm shaders on hardware GPU (skip on software WebGL)
     if (!this.isSoftwareGl) {
@@ -504,8 +548,10 @@ export class PetrolBunkSceneController {
       this.triggerServeCustomer(data.customerId);
     } else if (data.interactType === 'shelf' && data.category) {
       this.triggerPickupShelf(data.category);
-    } else if (data.interactType === 'store') {
+    } else if (data.interactType === 'store' || data.interactType === 'door_in') {
       this.toggleEnterStore(true);
+    } else if (data.interactType === 'restroom') {
+      this.triggerServiceRestroom();
     } else if (data.interactType === 'bay' && typeof data.bayIndex === 'number') {
       this.triggerRefuelBay(data.bayIndex);
     } else if (data.interactType === 'vehicle' && data.vehicleId) {
@@ -526,11 +572,23 @@ export class PetrolBunkSceneController {
       shiftNumber: 1,
       bestCash: this.stationState.bestCash,
     });
+    this.stationState.dayNightCycle = this.atmosphere.dayNightCycle;
     this.wasInsideStore = false;
     this.activeCameraPreset = 'follow';
     this.cameraTransitionActive = true;
-    this.camGoalPos.set(-11.8, 9.0, 11.4);
-    this.camGoalTarget.set(this.stationState.player.x, 1.3, this.stationState.player.z);
+    this.camGoalPos.set(
+      this.stationState.player.x - 10.5,
+      11.0,
+      this.stationState.player.z + 17.5,
+    );
+    this.camGoalTarget.set(this.stationState.player.x, 1.4, this.stationState.player.z);
+    if (this.isSoftwareGl) {
+      this.camera.position.copy(this.camGoalPos);
+      this.controls.target.copy(this.camGoalTarget);
+      this.controls.update();
+      this.cameraTransitionActive = false;
+    }
+    this.applyAtmosphereToScene();
     this.audio.playChime(1.1);
     this.syncVehicleMeshes(0);
     this.syncCharacterMeshes();
@@ -546,11 +604,23 @@ export class PetrolBunkSceneController {
       shiftNumber: nextShift,
       bestCash: this.stationState.bestCash,
     });
+    this.stationState.dayNightCycle = this.atmosphere.dayNightCycle;
     this.wasInsideStore = false;
     this.activeCameraPreset = 'follow';
     this.cameraTransitionActive = true;
-    this.camGoalPos.set(-11.8, 9.0, 11.4);
-    this.camGoalTarget.set(this.stationState.player.x, 1.3, this.stationState.player.z);
+    this.camGoalPos.set(
+      this.stationState.player.x - 10.5,
+      11.0,
+      this.stationState.player.z + 17.5,
+    );
+    this.camGoalTarget.set(this.stationState.player.x, 1.4, this.stationState.player.z);
+    if (this.isSoftwareGl) {
+      this.camera.position.copy(this.camGoalPos);
+      this.controls.target.copy(this.camGoalTarget);
+      this.controls.update();
+      this.cameraTransitionActive = false;
+    }
+    this.applyAtmosphereToScene();
     this.audio.playChime(1.15);
     this.syncVehicleMeshes(0);
     this.syncCharacterMeshes();
@@ -718,6 +788,58 @@ export class PetrolBunkSceneController {
     this.pushStationSnapshot();
   }
 
+  public triggerServiceRestroom(): void {
+    if (serviceRestroom(this.stationState)) {
+      this.audio.playChime(1.14);
+    }
+    this.pushStationSnapshot();
+  }
+
+  public setTimeOfDay(hour: number): void {
+    setTimeOfDay(this.stationState, hour);
+    this.applyAtmosphereToScene();
+    this.pushStationSnapshot();
+  }
+
+  public setDayNightCycle(enabled: boolean): void {
+    this.atmosphere.dayNightCycle = enabled;
+    setDayNightCycle(this.stationState, enabled);
+    this.pushStationSnapshot();
+  }
+
+  public toggleDayNight(): void {
+    const next = toggleDayNightMode(this.stationState);
+    this.applyAtmosphereToScene();
+    this.audio.playChime(next === 'day' ? 1.18 : 0.86);
+    this.pushStationSnapshot();
+  }
+
+  private syncShelfProducts(): void {
+    const categories: StoreCategory[] = ['snacks', 'oil', 'parts'];
+    for (const cat of categories) {
+      const slots = this.shelfProductSlots[cat];
+      if (!slots || slots.length === 0) continue;
+      let stock = 0;
+      let maxStock = 0;
+      for (const item of this.stationState.storeItems) {
+        if (item.category === cat) {
+          stock += item.stock;
+          maxStock += item.maxStock;
+        }
+      }
+      const ratio = maxStock > 0 ? stock / maxStock : 1;
+      // Distribute visible products evenly across all 3 tiers so top, middle & bottom shelves all show real products!
+      const tierCount = 3;
+      const perTier = Math.max(1, Math.floor(slots.length / tierCount));
+      const visiblePerTier =
+        stock <= 0 ? 0 : Math.max(2, Math.round(perTier * Math.min(1, ratio * 1.15)));
+      for (let i = 0; i < slots.length; i++) {
+        const indexInTier = i % perTier;
+        slots[i].visible = indexInTier < visiblePerTier;
+      }
+    }
+  }
+
   public toggleMute(): boolean {
     return this.audio.toggleMute();
   }
@@ -731,24 +853,36 @@ export class PetrolBunkSceneController {
     const preset = CAMERA_PRESETS[presetId];
     this.camGoalPos.set(...preset.pos);
     this.camGoalTarget.set(...preset.target);
-    this.cameraTransitionActive = true;
-    // If inspecting the store camera preset directly, keep roof open if player is inside
+    if (this.isSoftwareGl) {
+      this.camera.position.copy(this.camGoalPos);
+      this.controls.target.copy(this.camGoalTarget);
+      this.controls.update();
+      this.cameraTransitionActive = false;
+    } else {
+      this.cameraTransitionActive = true;
+    }
+    // If inspecting the store camera preset directly, keep roof open so interior is visible
     this.storeRoofCutawayGroup.visible = !this.stationState.player.insideStore && presetId !== 'store';
+    this.pushProjectedLabels();
   }
 
   private syncStoreInteriorView(inside: boolean, snapCamera: boolean): void {
     this.wasInsideStore = inside;
     this.storeRoofCutawayGroup.visible = !inside;
-    this.storeLight.intensity = inside ? 24.0 : 10.5;
+    this.storeLight.intensity = inside ? 26.0 : 4.0 + this.currentLampBoost * 16.0;
     if (snapCamera) {
       this.activeCameraPreset = 'follow';
       if (inside) {
-        // Positioned cleanly north of the petrol canopy roof (z = -3.1) for an unobstructed view of all 3 shelves & counter
-        this.camGoalPos.set(STORE_BOUNDS.doorX, 6.2, -3.1);
-        this.camGoalTarget.set(STORE_BOUNDS.doorX, 1.0, -9.8);
+        // Positioned cleanly north of the enlarged petrol canopy roof (z = -5.2) for an unobstructed view of all 3 shelves & counter
+        this.camGoalPos.set(STORE_BOUNDS.doorX, 7.6, -5.2);
+        this.camGoalTarget.set(STORE_BOUNDS.doorX, 1.0, -16.2);
       } else {
-        this.camGoalPos.set(this.stationState.player.x - 7.5, 8.8, this.stationState.player.z + 13.5);
-        this.camGoalTarget.set(this.stationState.player.x, 1.25, this.stationState.player.z);
+        this.camGoalPos.set(
+          this.stationState.player.x - 10.5,
+          11.0,
+          this.stationState.player.z + 17.5,
+        );
+        this.camGoalTarget.set(this.stationState.player.x, 1.35, this.stationState.player.z);
       }
       if (this.isSoftwareGl) {
         this.camera.position.copy(this.camGoalPos);
@@ -763,6 +897,7 @@ export class PetrolBunkSceneController {
 
   public updateAtmosphere(next: AtmosphereSettings): void {
     this.atmosphere = { ...next };
+    this.stationState.dayNightCycle = next.dayNightCycle;
     if (!this.isSoftwareGl) {
       const pr =
         next.qualityTier === 'high'
@@ -778,48 +913,104 @@ export class PetrolBunkSceneController {
 
   private applyAtmosphereToScene(): void {
     const zone = ZONES[this.stationState.activeZone];
-    const elev = this.atmosphere.sunElevation;
-    const elevNorm = THREE.MathUtils.clamp((elev - 0.04) / 0.28, 0, 1);
+    const dn = computeDayNightState(this.stationState.timeOfDay);
 
-    const azimuth = -2.35;
+    // Sun direction tracks realistic solar arc across the sky; moon rises opposite it at night
+    const cosEl = Math.cos(dn.sunElevation);
     _sunDir
-      .set(Math.cos(azimuth) * Math.cos(elev), Math.sin(elev), Math.sin(azimuth) * Math.cos(elev))
+      .set(Math.cos(dn.sunAzimuth) * cosEl, Math.sin(dn.sunElevation), Math.sin(dn.sunAzimuth) * cosEl)
       .normalize();
+    _moonDir.set(-_sunDir.x, Math.max(0.32, -_sunDir.y + 0.35), -_sunDir.z).normalize();
 
-    this.sunLight.position.copy(_sunDir).multiplyScalar(68);
-    this.sunLight.intensity = 1.85 + elevNorm * 1.45;
-    _sunCol.setHex(zone.sunTint).lerp(new THREE.Color(0xffe0b0), elevNorm * 0.45);
+    // Directional key light switches smoothly between crisp white sun (day) and cool silver moon (night)
+    if (dn.nightFactor < 0.85) {
+      this.sunLight.position.copy(_sunDir).multiplyScalar(86);
+      const dayIntensity = 0.75 + dn.daylight * 2.25;
+      this.sunLight.intensity = THREE.MathUtils.lerp(dayIntensity, 0.45, dn.nightFactor);
+      _sunCol
+        .copy(NOON_SUN)
+        .lerp(GOLDEN_SUN, dn.goldenHour * 0.72)
+        .lerp(MOON_LIGHT_COL, dn.nightFactor);
+    } else {
+      this.sunLight.position.copy(_moonDir).multiplyScalar(86);
+      this.sunLight.intensity = 0.48;
+      _sunCol.copy(MOON_LIGHT_COL);
+    }
     this.sunLight.color.copy(_sunCol);
 
-    _zenithCol.setHex(0x16192c).lerp(new THREE.Color(0x364a6e), elevNorm);
-    _midCol.setHex(0x6b2f2d).lerp(new THREE.Color(0xa6583a), elevNorm);
-    _horizonCol.setHex(zone.horizonColor).lerp(new THREE.Color(0xe69f5c), elevNorm * 0.45);
+    // Sky dome gradient: real-world bright clear Noon blue/white -> gentle golden dusk -> starry deep night
+    _zenithCol
+      .copy(NOON_ZENITH)
+      .lerp(GOLDEN_ZENITH, dn.goldenHour)
+      .lerp(NIGHT_ZENITH, dn.nightFactor);
+    _midCol
+      .copy(NOON_MID)
+      .lerp(GOLDEN_MID, dn.goldenHour)
+      .lerp(NIGHT_MID, dn.nightFactor);
+    _horizonCol
+      .copy(NOON_HORIZON)
+      .lerp(_tmpCol.setHex(zone.horizonColor), 0.3)
+      .lerp(GOLDEN_HORIZON, dn.goldenHour)
+      .lerp(NIGHT_HORIZON, dn.nightFactor);
 
     this.skyMat.uniforms.uSunDir.value.copy(_sunDir);
+    this.skyMat.uniforms.uMoonDir.value.copy(_moonDir);
+    this.skyMat.uniforms.uNightFactor.value = dn.nightFactor;
     this.skyMat.uniforms.uZenithColor.value.copy(_zenithCol);
     this.skyMat.uniforms.uMidColor.value.copy(_midCol);
     this.skyMat.uniforms.uHorizonColor.value.copy(_horizonCol);
-    this.skyMat.uniforms.uSunColor.value.copy(_sunCol);
+    this.skyMat.uniforms.uSunColor.value.copy(NOON_SUN).lerp(GOLDEN_SUN, dn.goldenHour);
 
     this.fog.color.copy(_horizonCol);
-    this.fog.density = zone.fogDensity * this.atmosphere.fogIntensity;
+    const fogFactor = THREE.MathUtils.lerp(0.85, 1.35, dn.nightFactor);
+    this.fog.density = zone.fogDensity * this.atmosphere.fogIntensity * fogFactor;
     if (this.scene.background instanceof THREE.Color) {
       this.scene.background.copy(_horizonCol);
     }
 
-    _beamQuat.setFromUnitVectors(_beamUp, _sunDir);
-    this.beamGroup.children.forEach((child) => {
-      child.quaternion.copy(_beamQuat);
-    });
-    this.beamMat.uniforms.uColor.value.copy(_sunCol);
-    this.beamMat.uniforms.uIntensity.value =
-      (0.17 + (1 - elevNorm * 0.3) * 0.16) * Math.min(1.45, this.atmosphere.fogIntensity);
+    // Hemisphere ambient fill: crisp natural white daylight at Noon, deep cool blue at Night
+    _hemiSkyCol.copy(NOON_HEMI_SKY).lerp(GOLDEN_HORIZON, dn.goldenHour * 0.35).lerp(NIGHT_HEMI_SKY, dn.nightFactor);
+    _hemiGroundCol.setHex(zone.terrainColor).lerp(NIGHT_HEMI_GROUND, dn.nightFactor * 0.85);
+    this.hemiLight.color.copy(_hemiSkyCol);
+    this.hemiLight.groundColor.copy(_hemiGroundCol);
+    this.hemiLight.intensity = THREE.MathUtils.lerp(1.18, 0.38, dn.nightFactor);
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.5, 0.14, dn.nightFactor);
 
-    this.shimmerGroup.visible = this.atmosphere.heatShimmer;
-    this.shimmerMat.uniforms.uStrength.value = this.atmosphere.heatShimmer ? 0.8 + elevNorm * 0.45 : 0;
+    // Volumetric sunbeams only appear softly during Dawn/Sunset golden hour — completely off at bright Noon & Night
+    const beamStrength = dn.goldenHour * (1 - dn.nightFactor) * 0.24 * Math.min(1.4, this.atmosphere.fogIntensity);
+    this.beamGroup.visible = beamStrength > 0.015;
+    if (this.beamGroup.visible) {
+      _beamQuat.setFromUnitVectors(_beamUp, _sunDir);
+      this.beamGroup.children.forEach((child) => {
+        child.quaternion.copy(_beamQuat);
+      });
+      this.beamMat.uniforms.uColor.value.copy(GOLDEN_SUN);
+      this.beamMat.uniforms.uIntensity.value = beamStrength;
+    }
 
-    this.hemiLight.color.copy(_zenithCol).offsetHSL(0, 0.05, 0.28);
-    this.hemiLight.groundColor.setHex(zone.terrainColor);
+    // Heat shimmer peaks under midday sun and fades out at night
+    const shimmerActive = this.atmosphere.heatShimmer && dn.daylight > 0.25;
+    this.shimmerGroup.visible = shimmerActive;
+    this.shimmerMat.uniforms.uStrength.value = shimmerActive ? dn.daylight * 0.72 : 0;
+
+    // Station artificial lamps auto-switch bright at dusk/night and stay subtle in crisp Noon daylight
+    const lampBoost = Math.max(0.18, dn.nightFactor * 1.35 + dn.goldenHour * 0.6);
+    this.currentLampBoost = lampBoost;
+
+    this.restroomLight.intensity = 1.5 + lampBoost * 22.0;
+    this.restroomSconceMat.emissiveIntensity = 0.25 + lampBoost * 2.4;
+    this.storeLight.intensity = this.stationState.player.insideStore
+      ? 26.0
+      : 4.0 + lampBoost * 22.0;
+
+    if (this.canopyLights[0]) {
+      this.canopyLights[0].intensity = 2.8 + lampBoost * 32.0;
+    }
+    for (let i = 0; i < this.bayLightMats.length; i++) {
+      if (i !== 1) {
+        this.bayLightMats[i].emissiveIntensity = 0.55 + lampBoost * 1.65;
+      }
+    }
   }
 
   public async switchZone(zoneId: ZoneId): Promise<void> {
@@ -843,6 +1034,7 @@ export class PetrolBunkSceneController {
   }
 
   private pushStationSnapshot(): void {
+    this.syncShelfProducts();
     this.callbacks.onStationUpdate({
       ...this.stationState,
       player: {
@@ -851,6 +1043,7 @@ export class PetrolBunkSceneController {
           ? { ...this.stationState.player.nearbyPrompt }
           : null,
       },
+      clerk: { ...this.stationState.clerk },
       vehicles: this.stationState.vehicles.map((v) => ({ ...v })),
       customers: this.stationState.customers.map((c) => ({ ...c })),
       storeItems: this.stationState.storeItems.map((i) => ({ ...i })),
@@ -1018,6 +1211,12 @@ export class PetrolBunkSceneController {
       this.syncStoreInteriorView(p.insideStore, this.activeCameraPreset === 'follow');
     }
 
+    // 1b. Store Counter Clerk behind Highway Mart checkout counter
+    const ck = this.stationState.clerk;
+    this.clerkRig.group.position.set(ck.x, 0.26, ck.z);
+    this.clerkRig.group.rotation.y = ck.heading;
+    animateCharacterRig(this.clerkRig, ck.walkCycle, ck.speed > 0.1, ck.carriedCategory);
+
     // 2. Walk-in Store Customers
     const liveCustIds = new Set<string>();
     for (const c of this.stationState.customers) {
@@ -1083,10 +1282,10 @@ export class PetrolBunkSceneController {
     const k = 1 - Math.exp(-5.5 * dt);
 
     if (this.stationState.gamePhase === 'title') {
-      // Gentle slow dusk orbit on title screen
-      const angle = this.elapsedSec * 0.08;
-      _targetPos.set(-19.2 + Math.sin(angle) * 2.4, 8.4, 24.4 + Math.cos(angle) * 1.4);
-      _targetLook.set(0.4, 2.5, 2.0);
+      // Gentle slow panoramic orbit across the 3x expanded rural petrol station
+      const angle = this.elapsedSec * 0.07;
+      _targetPos.set(-29.5 + Math.sin(angle) * 3.5, 16.0, 35.5 + Math.cos(angle) * 2.0);
+      _targetLook.set(1.5, 2.2, -1.5);
       this.camera.position.lerp(_targetPos, k * 0.5);
       this.controls.target.lerp(_targetLook, k * 0.5);
       this.controls.update();
@@ -1106,12 +1305,12 @@ export class PetrolBunkSceneController {
       const p = this.stationState.player;
       if (p.insideStore) {
         // Unobstructed angled diorama view north of the petrol canopy showing all 3 shelves, counter & customers
-        _targetPos.set(STORE_BOUNDS.doorX + (p.x - STORE_BOUNDS.doorX) * 0.25, 6.2, -3.1);
-        _targetLook.set(STORE_BOUNDS.doorX + (p.x - STORE_BOUNDS.doorX) * 0.3, 1.0, -9.8);
+        _targetPos.set(STORE_BOUNDS.doorX + (p.x - STORE_BOUNDS.doorX) * 0.25, 7.6, -5.2);
+        _targetLook.set(STORE_BOUNDS.doorX + (p.x - STORE_BOUNDS.doorX) * 0.3, 1.0, -16.2);
       } else {
-        // Third-person follow camera over the forecourt & pump island
-        _targetPos.set(p.x - 7.5, 8.8, p.z + 13.5);
-        _targetLook.set(p.x, 1.3, p.z);
+        // Third-person follow camera over the 3x forecourt, pump island & courtyard
+        _targetPos.set(p.x - 10.5, 11.0, p.z + 17.5);
+        _targetLook.set(p.x, 1.35, p.z);
       }
       this.camera.position.lerp(_targetPos, k);
       this.controls.target.lerp(_targetLook, k);
@@ -1163,19 +1362,25 @@ export class PetrolBunkSceneController {
       this.pushStationSnapshot();
     }
 
+    // Update dynamic 24-hour day-night sky & station lamps when cycle is advancing
+    if (this.stationState.dayNightCycle) {
+      this.applyAtmosphereToScene();
+    }
+
     // 2. Sync 3D vehicles & walkable characters
     this.syncVehicleMeshes(dt);
     this.syncCharacterMeshes();
 
-    // 3. Animate flickering main pylon signboard & secondary canopy tube, coupled to signHealth upkeep
+    // 3. Animate flickering main pylon signboard & secondary canopy tube, coupled to signHealth & night lamp boost
     const signHealthNorm = THREE.MathUtils.clamp(this.stationState.maintenance.signHealth / 100, 0.15, 1.0);
     const rawFlicker = computeSignFlicker(this.elapsedSec, this.atmosphere.signFlicker);
     // Healthy ballast (>= 90%) stays steady & bright; worn ballast dips harder and dims slightly
     const wearBlend = signHealthNorm >= 0.9 ? 0.12 : 1.0 - (signHealthNorm - 0.15) * 0.65;
     const mainFlicker = THREE.MathUtils.lerp(1.0, rawFlicker, wearBlend) * (0.58 + signHealthNorm * 0.42);
-    this.pylonSignMat.emissiveIntensity = 0.25 + mainFlicker * 1.45;
-    this.pylonNeonMat.emissiveIntensity = 0.35 + mainFlicker * 2.85;
-    this.pylonLight.intensity = 2.0 + mainFlicker * 16.5;
+    const lampScale = 0.55 + this.currentLampBoost * 1.15;
+    this.pylonSignMat.emissiveIntensity = (0.18 + mainFlicker * 1.15) * lampScale;
+    this.pylonNeonMat.emissiveIntensity = (0.28 + mainFlicker * 2.2) * lampScale;
+    this.pylonLight.intensity = (1.6 + mainFlicker * 16.0) * this.currentLampBoost;
 
     if (this.bayLightMats[1]) {
       const bayFlicker = computeSignFlicker(
@@ -1183,9 +1388,9 @@ export class PetrolBunkSceneController {
         this.atmosphere.signFlicker,
       );
       const baySteady = THREE.MathUtils.lerp(1.0, bayFlicker, wearBlend);
-      this.bayLightMats[1].emissiveIntensity = 0.7 + baySteady * 1.3;
+      this.bayLightMats[1].emissiveIntensity = 0.45 + baySteady * (0.55 + this.currentLampBoost * 1.45);
       if (this.canopyLights[1]) {
-        this.canopyLights[1].intensity = 8.5 + baySteady * 4.2;
+        this.canopyLights[1].intensity = (2.4 + this.currentLampBoost * 30.0) * (0.68 + baySteady * 0.32);
       }
     }
 

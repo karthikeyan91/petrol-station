@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 
-const RURAL_EARTH_URL = '/src/assets/images/tex_rural_earth_1796173351283.jpg';
 const WEATHERED_CONCRETE_URL = '/src/assets/images/tex_weathered_concrete_1796173352536.jpg';
 const WEATHERED_STUCCO_URL = '/src/assets/images/tex_weathered_stucco_1796173354075.jpg';
 
@@ -165,6 +164,16 @@ export interface ProceduralTextureBundle {
   pylonSignMap: THREE.CanvasTexture;
   storeSignMap: THREE.CanvasTexture;
   restroomSignMap: THREE.CanvasTexture;
+  shelfSnacksSignMap: THREE.CanvasTexture;
+  shelfOilSignMap: THREE.CanvasTexture;
+  shelfPartsSignMap: THREE.CanvasTexture;
+  labelWaterMap: THREE.CanvasTexture;
+  labelSnackMap: THREE.CanvasTexture;
+  labelOil15w40Map: THREE.CanvasTexture;
+  labelOil5w30Map: THREE.CanvasTexture;
+  labelCoolantMap: THREE.CanvasTexture;
+  labelSparkPlugMap: THREE.CanvasTexture;
+  labelBulbBoxMap: THREE.CanvasTexture;
   pumpDisplayMap: THREE.CanvasTexture;
   roadSignCurveMap: THREE.CanvasTexture;
   roadSignKmMap: THREE.CanvasTexture;
@@ -190,16 +199,16 @@ export function createProceduralTextures(anisotropy: number): ProceduralTextureB
       const p = patchFbm(u, v);
       const pebble = (rand() - 0.5) * 20;
 
-      // Sun-bleached natural roadside gravel & dry beige-grey soil
-      let r = 166 + n * 42 + pebble;
-      let g = 160 + n * 40 + pebble;
-      let b = 144 + n * 35 + pebble;
+      // Natural sun-drenched daylight roadside gravel & dry beige-grey soil (zero orange cast, zero snow glare)
+      let r = 136 + n * 38 + pebble;
+      let g = 132 + n * 36 + pebble;
+      let b = 116 + n * 30 + pebble;
 
       // Subtle dry olive-sage roadside grass & limestone grit patches
-      const grassMix = Math.max(0, p - 0.56) * 0.95;
-      r = r * (1 - grassMix) + (142 + n * 28) * grassMix;
-      g = g * (1 - grassMix) + (152 + n * 30) * grassMix;
-      b = b * (1 - grassMix) + (116 + n * 22) * grassMix;
+      const grassMix = Math.max(0, p - 0.52) * 0.95;
+      r = r * (1 - grassMix) + (112 + n * 26) * grassMix;
+      g = g * (1 - grassMix) + (126 + n * 28) * grassMix;
+      b = b * (1 - grassMix) + (90 + n * 20) * grassMix;
 
       const idx = (y * earthSize + x) * 4;
       earthImg.data[idx] = Math.max(0, Math.min(255, Math.round(r)));
@@ -580,6 +589,66 @@ export function createProceduralTextures(anisotropy: number): ProceduralTextureB
   shadCtx.fillStyle = sg;
   shadCtx.fillRect(0, 0, 128, 128);
 
+  // 12. Retail Shelf Header Signs & Product Packaging Labels for Highway Mart
+  const makeShelfBanner = (title: string, bg: string, accent: string): THREE.CanvasTexture => {
+    const [c, ctx] = makeCanvas(512, 96);
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 512, 96);
+    ctx.fillStyle = accent;
+    ctx.fillRect(0, 0, 512, 10);
+    ctx.fillRect(0, 86, 512, 10);
+    ctx.fillStyle = '#fff9f0';
+    ctx.font = '700 44px "Barlow Condensed", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(title, 256, 50);
+    return finalizeColorTexture(c, anisotropy);
+  };
+
+  const makeProductLabel = (
+    bg: string,
+    band: string,
+    title: string,
+    sub: string,
+    textColor = '#ffffff',
+  ): THREE.CanvasTexture => {
+    const [c, ctx] = makeCanvas(256, 256);
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = band;
+    ctx.fillRect(0, 44, 256, 118);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 38, 256, 6);
+    ctx.fillRect(0, 162, 256, 6);
+    ctx.fillStyle = textColor;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '800 50px "Barlow Condensed", sans-serif';
+    ctx.fillText(title, 128, 92);
+    ctx.font = '700 26px "Barlow Condensed", sans-serif';
+    ctx.fillText(sub, 128, 136);
+    // Small barcode / net weight block at bottom
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillRect(72, 192, 112, 34);
+    ctx.fillStyle = '#1d1c1a';
+    for (let bx = 80; bx < 176; bx += 6) {
+      ctx.fillRect(bx, 198, (bx % 12 === 0 ? 3 : 1.5), 22);
+    }
+    return finalizeColorTexture(c, anisotropy);
+  };
+
+  const shelfSnacksSignMap = makeShelfBanner('COFFEE · DRINKS · SNACKS', '#3a2415', '#e8a43c');
+  const shelfOilSignMap = makeShelfBanner('MOTOR OIL · COOLANT', '#2a1c17', '#d94b29');
+  const shelfPartsSignMap = makeShelfBanner('AUTO SPARE PARTS', '#1c2a36', '#568fb3');
+
+  const labelWaterMap = makeProductLabel('#d8f0ff', '#1b72b8', 'PURE AQUA', '1L SPRING WATER', '#ffffff');
+  const labelSnackMap = makeProductLabel('#c83e2b', '#f2be42', 'CRUNCH', 'ROASTED SNACKS', '#24140a');
+  const labelOil15w40Map = makeProductLabel('#1e1d1c', '#e6a522', '15W-40', 'HEAVY DIESEL 4L', '#181410');
+  const labelOil5w30Map = makeProductLabel('#1d3557', '#d4dce6', '5W-30', 'SYNTHETIC OIL', '#142238');
+  const labelCoolantMap = makeProductLabel('#1b5e3c', '#74e39a', 'COOLANT', 'DESERT GRADE 2L', '#0c2919');
+  const labelSparkPlugMap = makeProductLabel('#2c333b', '#e06b2b', 'SPARK 4X', 'COPPER PLUG SET', '#ffffff');
+  const labelBulbBoxMap = makeProductLabel('#223247', '#f0c43c', 'H4 12V', 'HALOGEN BULB', '#181510');
+
   const asphaltMap = finalizeColorTexture(asphC, anisotropy, 16, 1);
   const asphaltBump = finalizeDataTexture(asphBC, anisotropy, 16, 1);
   const asphaltRoughness = finalizeDataTexture(asphRC, anisotropy, 16, 1);
@@ -616,6 +685,16 @@ export function createProceduralTextures(anisotropy: number): ProceduralTextureB
     pylonSignMap,
     storeSignMap,
     restroomSignMap,
+    shelfSnacksSignMap,
+    shelfOilSignMap,
+    shelfPartsSignMap,
+    labelWaterMap,
+    labelSnackMap,
+    labelOil15w40Map,
+    labelOil5w30Map,
+    labelCoolantMap,
+    labelSparkPlugMap,
+    labelBulbBoxMap,
     pumpDisplayMap,
     roadSignCurveMap,
     roadSignKmMap,
@@ -642,6 +721,16 @@ export function createProceduralTextures(anisotropy: number): ProceduralTextureB
     pylonSignMap,
     storeSignMap,
     restroomSignMap,
+    shelfSnacksSignMap,
+    shelfOilSignMap,
+    shelfPartsSignMap,
+    labelWaterMap,
+    labelSnackMap,
+    labelOil15w40Map,
+    labelOil5w30Map,
+    labelCoolantMap,
+    labelSparkPlugMap,
+    labelBulbBoxMap,
     pumpDisplayMap,
     roadSignCurveMap,
     roadSignKmMap,

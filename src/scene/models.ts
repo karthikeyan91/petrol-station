@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { ZoneConfig } from '../sim/types';
+import type { StoreCategory, ZoneConfig } from '../sim/types';
 import type { ProceduralTextureBundle } from './textures';
 
 export interface CanopyBuildResult {
@@ -21,6 +21,7 @@ export interface StoreBuildResult {
   roofCutawayGroup: THREE.Group;
   storeHitbox: THREE.Mesh;
   shelfHitboxes: THREE.Mesh[];
+  shelfProductSlots: Record<StoreCategory, THREE.Object3D[]>;
   storeLight: THREE.PointLight;
 }
 
@@ -533,99 +534,308 @@ export function buildConvenienceStore(textures: ProceduralTextureBundle): StoreB
   openDoorLeaf.rotation.y = Math.PI * 0.42;
   group.add(openDoorLeaf);
 
-  // 3. INTERIOR FURNISHINGS: 3 Distinct Physical 3D Product Shelves along back wall
+  // 3. INTERIOR FURNISHINGS: 3 Stocked Retail Gondola Shelves with Real Recognizable 3D Products
   // Local coordinates map directly to world STORE_SHELVES:
   // snacks: x = -4.6 (world -15.6), oil: x = 0.0 (world -11.0), parts: x = +4.6 (world -6.4)
+  const shelfProductSlots: Record<StoreCategory, THREE.Object3D[]> = {
+    snacks: [],
+    oil: [],
+    parts: [],
+  };
+
+  // Shared product materials for crisp PBR contrast (glossy plastics, brushed aluminum, matte rubber & paper)
+  const waterBottleGlassMat = new THREE.MeshStandardMaterial({
+    color: 0xcbeeff,
+    roughness: 0.14,
+    metalness: 0.08,
+    transparent: true,
+    opacity: 0.86,
+  });
+  const waterCapMat = new THREE.MeshStandardMaterial({ color: 0x166bc4, roughness: 0.35 });
+  const waterLabelMat = new THREE.MeshStandardMaterial({
+    map: textures.labelWaterMap,
+    roughness: 0.45,
+  });
+  const snackLabelMat = new THREE.MeshStandardMaterial({
+    map: textures.labelSnackMap,
+    roughness: 0.36,
+    metalness: 0.15,
+  });
+  const snackBagPalette = [0xc93b29, 0xe3a229, 0x9c6b3b, 0x3f8f4e, 0xd45b2c];
+  const cupPaperMat = new THREE.MeshStandardMaterial({ color: 0xf4ece0, roughness: 0.78 });
+  const cupSleeveMat = new THREE.MeshStandardMaterial({ color: 0x9e6a3a, roughness: 0.85 });
+  const cupLidMat = new THREE.MeshStandardMaterial({ color: 0xfafafa, roughness: 0.32 });
+  const sodaCanRedMat = new THREE.MeshStandardMaterial({ color: 0xc92a2a, roughness: 0.24, metalness: 0.78 });
+  const sodaCanBlueMat = new THREE.MeshStandardMaterial({ color: 0x2268a8, roughness: 0.24, metalness: 0.8 });
+  const aluminumRimMat = new THREE.MeshStandardMaterial({ color: 0xd9dde0, roughness: 0.18, metalness: 0.9 });
+
+  const dieselJugMat = new THREE.MeshStandardMaterial({ color: 0x262523, roughness: 0.42, metalness: 0.08 });
+  const dieselCapMat = new THREE.MeshStandardMaterial({ color: 0xd93829, roughness: 0.35 });
+  const dieselLabelMat = new THREE.MeshStandardMaterial({ map: textures.labelOil15w40Map, roughness: 0.42 });
+
+  const synthJugMat = new THREE.MeshStandardMaterial({ color: 0xc8cfd6, roughness: 0.3, metalness: 0.42 });
+  const synthCapMat = new THREE.MeshStandardMaterial({ color: 0xe6a825, roughness: 0.32 });
+  const synthLabelMat = new THREE.MeshStandardMaterial({ map: textures.labelOil5w30Map, roughness: 0.4 });
+
+  const coolantJugMat = new THREE.MeshStandardMaterial({ color: 0x2fa866, roughness: 0.34, metalness: 0.06 });
+  const coolantCapMat = new THREE.MeshStandardMaterial({ color: 0xf0c929, roughness: 0.34 });
+  const coolantLabelMat = new THREE.MeshStandardMaterial({ map: textures.labelCoolantMap, roughness: 0.42 });
+
+  const sparkBoxMat = new THREE.MeshStandardMaterial({ map: textures.labelSparkPlugMap, roughness: 0.6 });
+  const bulbBoxMat = new THREE.MeshStandardMaterial({ map: textures.labelBulbBoxMap, roughness: 0.58 });
+  const ceramicWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.22 });
+  const steelPartMat = new THREE.MeshStandardMaterial({ color: 0x9fa6ad, roughness: 0.3, metalness: 0.82 });
+  const rubberBeltMat = new THREE.MeshStandardMaterial({ color: 0x1e1e1e, roughness: 0.92, metalness: 0.04 });
+  const filterBlueMat = new THREE.MeshStandardMaterial({ color: 0x1e5c94, roughness: 0.32, metalness: 0.55 });
+  const priceRailMat = new THREE.MeshStandardMaterial({ color: 0xf2e7d0, roughness: 0.55 });
+  const pegboardBackMat = new THREE.MeshStandardMaterial({ color: 0x2c2824, roughness: 0.86 });
+
+  // Composite 3D product builders (every item pivots cleanly at bottom-center y = 0)
+  const buildWaterBottle = (): THREE.Group => {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.064, 0.24, 10), waterBottleGlassMat);
+    body.position.y = 0.12;
+    const label = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.09, 10), waterLabelMat);
+    label.position.y = 0.125;
+    const shoulder = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.062, 0.055, 10), waterBottleGlassMat);
+    shoulder.position.y = 0.265;
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.028, 10), waterCapMat);
+    cap.position.y = 0.305;
+    g.add(body, label, shoulder, cap);
+    return g;
+  };
+
+  const buildSnackBag = (variantIdx: number): THREE.Group => {
+    const g = new THREE.Group();
+    const foilMat = new THREE.MeshStandardMaterial({
+      color: snackBagPalette[variantIdx % snackBagPalette.length],
+      roughness: 0.34,
+      metalness: 0.22,
+    });
+    const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.28, 0.11), foilMat);
+    pouch.position.y = 0.16;
+    const frontArt = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.2), snackLabelMat);
+    frontArt.position.set(0, 0.16, 0.057);
+    const topCrimp = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.032, 0.024), foilMat);
+    topCrimp.position.y = 0.31;
+    const botCrimp = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.028, 0.026), foilMat);
+    botCrimp.position.y = 0.015;
+    g.add(pouch, frontArt, topCrimp, botCrimp);
+    return g;
+  };
+
+  const buildCoffeeCup = (): THREE.Group => {
+    const g = new THREE.Group();
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.054, 0.2, 10), cupPaperMat);
+    cup.position.y = 0.1;
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.067, 0.059, 0.085, 10), cupSleeveMat);
+    sleeve.position.y = 0.105;
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.074, 0.077, 0.03, 10), cupLidMat);
+    lid.position.y = 0.212;
+    g.add(cup, sleeve, lid);
+    return g;
+  };
+
+  const buildSodaCan = (blue: boolean): THREE.Group => {
+    const g = new THREE.Group();
+    const can = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.054, 0.054, 0.19, 10),
+      blue ? sodaCanBlueMat : sodaCanRedMat,
+    );
+    can.position.y = 0.095;
+    const topRim = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.054, 0.018, 10), aluminumRimMat);
+    topRim.position.y = 0.195;
+    const botRim = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.048, 0.014, 10), aluminumRimMat);
+    botRim.position.y = 0.007;
+    g.add(can, topRim, botRim);
+    return g;
+  };
+
+  const buildOilJug = (
+    bodyMat: THREE.Material,
+    capMat: THREE.Material,
+    labelMat: THREE.Material,
+    scale = 1.0,
+  ): THREE.Group => {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.29, 0.15), bodyMat);
+    body.position.y = 0.145;
+    // Molded angled top shoulder
+    const shoulder = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.055, 0.14), bodyMat);
+    shoulder.position.set(-0.04, 0.315, 0);
+    // Molded side grip handle
+    const handleBar = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.15, 0.06), bodyMat);
+    handleBar.position.set(0.115, 0.21, 0);
+    // Offset threaded pour spout + cap
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.05, 8), bodyMat);
+    neck.position.set(-0.075, 0.355, 0);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.033, 0.033, 0.034, 8), capMat);
+    cap.position.set(-0.075, 0.39, 0);
+    // Printed front product label
+    const frontLabel = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.19), labelMat);
+    frontLabel.position.set(-0.01, 0.145, 0.077);
+    g.add(body, shoulder, handleBar, neck, cap, frontLabel);
+    g.scale.setScalar(scale);
+    return g;
+  };
+
+  const buildSparkPlugPack = (): THREE.Group => {
+    const g = new THREE.Group();
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.11), sparkBoxMat);
+    box.position.y = 0.12;
+    // Two miniature upright spark plugs displayed right in front of the pack
+    for (const sx of [-0.05, 0.05]) {
+      const hex = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.05, 6), steelPartMat);
+      hex.position.set(sx, 0.025, 0.08);
+      const insulator = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.075, 8), ceramicWhiteMat);
+      insulator.position.set(sx, 0.085, 0.08);
+      const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.02, 6), steelPartMat);
+      tip.position.set(sx, 0.13, 0.08);
+      g.add(hex, insulator, tip);
+    }
+    g.add(box);
+    return g;
+  };
+
+  const buildOilFilterAndBulb = (isFilter: boolean): THREE.Group => {
+    const g = new THREE.Group();
+    if (isFilter) {
+      const can = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.22, 12), filterBlueMat);
+      can.position.y = 0.11;
+      const topPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.086, 0.086, 0.018, 12), steelPartMat);
+      topPlate.position.y = 0.225;
+      const gasket = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.012, 6, 12), rubberBeltMat);
+      gasket.rotation.x = Math.PI / 2;
+      gasket.position.y = 0.236;
+      g.add(can, topPlate, gasket);
+    } else {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.26, 0.15), bulbBoxMat);
+      box.position.y = 0.13;
+      g.add(box);
+    }
+    return g;
+  };
+
+  const buildFanBeltLoop = (): THREE.Group => {
+    const g = new THREE.Group();
+    const belt = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.028, 8, 18), rubberBeltMat);
+    belt.position.y = 0.17;
+    const sleeve = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.09, 0.07),
+      new THREE.MeshStandardMaterial({ color: 0xe6a12c, roughness: 0.6 }),
+    );
+    sleeve.position.y = 0.055;
+    g.add(belt, sleeve);
+    return g;
+  };
+
   const shelfSpecs: ReadonlyArray<{
-    category: 'snacks' | 'oil' | 'parts';
+    category: StoreCategory;
     localX: number;
     frameColor: number;
-    productColors: number[];
+    bannerMap: THREE.CanvasTexture;
   }> = [
-    {
-      category: 'snacks',
-      localX: -4.6,
-      frameColor: 0x6b472b,
-      productColors: [0xe69f38, 0xd45b2c, 0x5aa6c4, 0xe8c75a],
-    },
-    {
-      category: 'oil',
-      localX: 0.0,
-      frameColor: 0x453b35,
-      productColors: [0xc4361d, 0xd9962b, 0x3b7857, 0x2f5f85],
-    },
-    {
-      category: 'parts',
-      localX: 4.6,
-      frameColor: 0x3c444d,
-      productColors: [0x262524, 0x9e8c76, 0xc97b36, 0x6b8aa3],
-    },
+    { category: 'snacks', localX: -4.6, frameColor: 0x5c3e26, bannerMap: textures.shelfSnacksSignMap },
+    { category: 'oil', localX: 0.0, frameColor: 0x3b3532, bannerMap: textures.shelfOilSignMap },
+    { category: 'parts', localX: 4.6, frameColor: 0x2f3942, bannerMap: textures.shelfPartsSignMap },
   ];
 
   for (const spec of shelfSpecs) {
     const rack = new THREE.Group();
-    rack.position.set(spec.localX, 0.26, -2.65);
+    rack.position.set(spec.localX, 0.26, -2.55);
 
     const frameMat = new THREE.MeshStandardMaterial({
       color: spec.frameColor,
-      roughness: 0.72,
-      metalness: spec.category === 'snacks' ? 0.08 : 0.45,
+      roughness: 0.65,
+      metalness: spec.category === 'snacks' ? 0.12 : 0.48,
     });
 
-    // Rack side uprights
-    for (const ux of [-1.25, 1.25]) {
-      const upright = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.1, 0.62), frameMat);
-      upright.position.set(ux, 1.05, 0);
+    // Back pegboard panel & sturdy side uprights
+    const backPanel = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.35, 0.06), pegboardBackMat);
+    backPanel.position.set(0, 1.18, -0.32);
+    rack.add(backPanel);
+
+    for (const ux of [-1.58, 1.58]) {
+      const upright = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.4, 0.68), frameMat);
+      upright.position.set(ux, 1.2, 0);
       upright.castShadow = true;
       rack.add(upright);
     }
 
-    // 3 horizontal shelf tiers populated with colorful 3D products (cans, oil jugs, parts boxes)
+    // 3 generous horizontal retail tiers populated with double-row real products + front price strip
     for (let tier = 0; tier < 3; tier++) {
-      const ty = 0.48 + tier * 0.62;
-      const board = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.07, 0.62), frameMat);
+      const ty = 0.42 + tier * 0.64;
+      const board = new THREE.Mesh(new THREE.BoxGeometry(3.24, 0.065, 0.68), frameMat);
       board.position.set(0, ty, 0);
+      board.receiveShadow = true;
       rack.add(board);
 
-      for (let slot = 0; slot < 5; slot++) {
-        const px = -0.96 + slot * 0.48;
-        const prodMat = new THREE.MeshStandardMaterial({
-          color: spec.productColors[(slot + tier) % spec.productColors.length],
-          roughness: spec.category === 'oil' ? 0.35 : 0.65,
-          metalness: spec.category === 'parts' ? 0.42 : 0.12,
-        });
-        const prod =
-          spec.category === 'oil'
-            ? new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.34, 8), prodMat)
-            : spec.category === 'parts' && tier === 2
-              ? new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.04, 6, 12), prodMat)
-              : new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.32, 0.22), prodMat);
-        prod.position.set(px, ty + 0.2, (slot % 2 === 0 ? 0.08 : -0.06));
-        rack.add(prod);
+      // Clean ivory price-tag rail along the front lip of each shelf board
+      const priceRail = new THREE.Mesh(new THREE.BoxGeometry(3.16, 0.05, 0.02), priceRailMat);
+      priceRail.position.set(0, ty, 0.345);
+      rack.add(priceRail);
+
+      const shelfTopY = ty + 0.034;
+      const cols = spec.category === 'snacks' ? 7 : 6;
+      for (let col = 0; col < cols; col++) {
+        const px = -1.25 + (col / (cols - 1)) * 2.5;
+        // Front & back row for authentic full retail shelf depth
+        for (const rowZ of [0.14, -0.11]) {
+          let product: THREE.Group;
+          if (spec.category === 'snacks') {
+            if (tier === 0) {
+              product = buildWaterBottle();
+            } else if (tier === 1) {
+              product = buildSnackBag(col + (rowZ > 0 ? 0 : 2));
+            } else {
+              product = col % 2 === 0 ? buildCoffeeCup() : buildSodaCan(col % 4 === 1);
+            }
+          } else if (spec.category === 'oil') {
+            if (tier === 0) {
+              product = buildOilJug(dieselJugMat, dieselCapMat, dieselLabelMat, 1.0);
+            } else if (tier === 1) {
+              product = buildOilJug(synthJugMat, synthCapMat, synthLabelMat, 0.92);
+            } else {
+              product = buildOilJug(coolantJugMat, coolantCapMat, coolantLabelMat, 0.88);
+            }
+          } else {
+            if (tier === 0) {
+              product = buildOilFilterAndBulb(col % 2 === 0);
+            } else if (tier === 1) {
+              product = buildSparkPlugPack();
+            } else {
+              product = buildFanBeltLoop();
+            }
+          }
+
+          product.position.set(px + (rowZ < 0 ? 0.04 : 0), shelfTopY, rowZ);
+          product.rotation.y = ((col + tier) % 3 - 1) * 0.07;
+          rack.add(product);
+          shelfProductSlots[spec.category].push(product);
+        }
       }
     }
 
-    // Glowing category header strip above shelf so players spot Snacks / Oil / Parts instantly
-    const badgeColor =
-      spec.category === 'snacks' ? 0xe8a43c : spec.category === 'oil' ? 0xd94b29 : 0x568fb3;
-    const badge = new THREE.Mesh(
-      new THREE.BoxGeometry(2.4, 0.14, 0.08),
+    // Printed retail category header signboard mounted atop the gondola rack
+    const headerBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(3.26, 0.36, 0.08),
       new THREE.MeshStandardMaterial({
-        color: badgeColor,
-        emissive: badgeColor,
-        emissiveIntensity: 0.75,
-        roughness: 0.3,
+        map: spec.bannerMap,
+        emissive: 0xffffff,
+        emissiveMap: spec.bannerMap,
+        emissiveIntensity: 0.25,
+        roughness: 0.38,
       }),
     );
-    badge.position.set(0, 2.2, 0.28);
-    rack.add(badge);
+    headerBoard.position.set(0, 2.54, 0.22);
+    rack.add(headerBoard);
 
     // Clickable shelf hitbox
     const shelfHit = new THREE.Mesh(
-      new THREE.BoxGeometry(2.8, 2.4, 1.2),
+      new THREE.BoxGeometry(3.4, 2.7, 1.3),
       new THREE.MeshBasicMaterial({ visible: false }),
     );
-    shelfHit.position.set(0, 1.2, 0.2);
+    shelfHit.position.set(0, 1.35, 0.2);
     shelfHit.userData = { interactType: 'shelf', category: spec.category };
     rack.add(shelfHit);
     shelfHitboxes.push(shelfHit);
@@ -633,30 +843,110 @@ export function buildConvenienceStore(textures: ProceduralTextureBundle): StoreB
     group.add(rack);
   }
 
-  // 4. Interior Service Checkout Counter + Vintage Cash Register + Brass Chai Urn
-  const counter = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.96, 0.85), woodCounterMat);
+  // 3b. Glass-Front Illuminated Beverage Chiller Fridge along the left interior wall
+  const cooler = new THREE.Group();
+  cooler.position.set(-6.35, 0.26, 0.25);
+  cooler.rotation.y = Math.PI / 2;
+  const coolerBody = new THREE.Mesh(
+    new THREE.BoxGeometry(1.55, 2.15, 0.78),
+    new THREE.MeshStandardMaterial({ color: 0xe6eaee, roughness: 0.35, metalness: 0.22 }),
+  );
+  coolerBody.position.y = 1.075;
+  coolerBody.castShadow = true;
+  cooler.add(coolerBody);
+  const coolerInterior = new THREE.Mesh(
+    new THREE.BoxGeometry(1.36, 1.78, 0.08),
+    new THREE.MeshStandardMaterial({
+      color: 0xd9f2ff,
+      emissive: 0x8fd6ff,
+      emissiveIntensity: 0.48,
+      roughness: 0.3,
+    }),
+  );
+  coolerInterior.position.set(0, 1.08, 0.08);
+  cooler.add(coolerInterior);
+  // Rows of chilled bottles & cans visible behind glass
+  for (let r = 0; r < 3; r++) {
+    const ry = 0.54 + r * 0.46;
+    const wireShelf = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.03, 0.36), steelPartMat);
+    wireShelf.position.set(0, ry, 0.24);
+    cooler.add(wireShelf);
+    for (let c = 0; c < 5; c++) {
+      const bottle = r === 0 ? buildWaterBottle() : buildSodaCan((c + r) % 2 === 0);
+      bottle.position.set(-0.48 + c * 0.24, ry + 0.02, 0.32);
+      cooler.add(bottle);
+    }
+  }
+  const coolerGlass = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.36, 1.78),
+    new THREE.MeshStandardMaterial({
+      color: 0xcbe8ff,
+      transparent: true,
+      opacity: 0.26,
+      roughness: 0.08,
+      metalness: 0.2,
+      depthWrite: false,
+    }),
+  );
+  coolerGlass.position.set(0, 1.08, 0.42);
+  cooler.add(coolerGlass);
+  group.add(cooler);
+
+  // 4. Interior Service Checkout Counter + POS Cash Register + Fresh Coffee Brewer + Countertop Snack Display
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.96, 0.88), woodCounterMat);
   counter.position.set(0, 0.74, -0.45);
   counter.castShadow = true;
   counter.receiveShadow = true;
   group.add(counter);
 
-  const counterTop = new THREE.Mesh(new THREE.BoxGeometry(4.56, 0.09, 0.96), darkTrimMat);
+  const counterTop = new THREE.Mesh(new THREE.BoxGeometry(4.78, 0.09, 0.98), darkTrimMat);
   counterTop.position.set(0, 1.25, -0.45);
   group.add(counterTop);
 
+  // Modern POS Cash Register + glowing screen
   const register = new THREE.Mesh(
-    new THREE.BoxGeometry(0.54, 0.38, 0.44),
-    new THREE.MeshStandardMaterial({ color: 0x3b3532, roughness: 0.45, metalness: 0.55 }),
+    new THREE.BoxGeometry(0.56, 0.36, 0.44),
+    new THREE.MeshStandardMaterial({ color: 0x303438, roughness: 0.42, metalness: 0.52 }),
   );
-  register.position.set(0.95, 1.48, -0.45);
+  register.position.set(1.05, 1.47, -0.45);
   group.add(register);
-
-  const chaiUrn = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.18, 0.2, 0.48, 12),
-    new THREE.MeshStandardMaterial({ color: 0xd49c42, roughness: 0.28, metalness: 0.82 }),
+  const posScreen = new THREE.Mesh(
+    new THREE.BoxGeometry(0.36, 0.24, 0.04),
+    new THREE.MeshStandardMaterial({
+      color: 0x8be0b0,
+      emissive: 0x52b87d,
+      emissiveIntensity: 0.75,
+      roughness: 0.2,
+    }),
   );
-  chaiUrn.position.set(-1.35, 1.53, -0.45);
-  group.add(chaiUrn);
+  posScreen.position.set(1.05, 1.74, -0.45);
+  posScreen.rotation.x = -0.22;
+  group.add(posScreen);
+
+  // Fresh Brewed Coffee Urn & Stacked Takeaway Cups on left side of counter
+  const coffeeBrewer = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18, 0.2, 0.48, 12),
+    new THREE.MeshStandardMaterial({ color: 0xc9ccd1, roughness: 0.22, metalness: 0.86 }),
+  );
+  coffeeBrewer.position.set(-1.55, 1.53, -0.45);
+  group.add(coffeeBrewer);
+  const brewerLid = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.05, 12), darkTrimMat);
+  brewerLid.position.set(-1.55, 1.79, -0.45);
+  group.add(brewerLid);
+  for (let s = 0; s < 3; s++) {
+    const stackCup = buildCoffeeCup();
+    stackCup.position.set(-1.08 + s * 0.17, 1.3, -0.35);
+    group.add(stackCup);
+  }
+
+  // Countertop Roasted Peanut / Snack impulse rack near center-right
+  const impulsePack1 = buildSnackBag(0);
+  impulsePack1.position.set(-0.22, 1.3, -0.32);
+  const impulsePack2 = buildSnackBag(1);
+  impulsePack2.position.set(0.06, 1.3, -0.32);
+  const impulseBottle = buildWaterBottle();
+  impulseBottle.position.set(0.34, 1.3, -0.32);
+  group.add(impulsePack1, impulsePack2, impulseBottle);
 
   // 5. Cutaway Roof, Parapet, Veranda Awning, Storefront Sign, Water Tank & AC Box
   const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(14.6, 0.24, 7.0), stuccoMat);
@@ -761,7 +1051,7 @@ export function buildConvenienceStore(textures: ProceduralTextureBundle): StoreB
   storeHitbox.userData = { interactType: 'door_in' };
   group.add(storeHitbox);
 
-  return { group, roofCutawayGroup, storeHitbox, shelfHitboxes, storeLight };
+  return { group, roofCutawayGroup, storeHitbox, shelfHitboxes, shelfProductSlots, storeLight };
 }
 
 /**
@@ -897,19 +1187,24 @@ export function buildOutdoorRestroom(textures: ProceduralTextureBundle): Restroo
     group.add(vent);
   }
 
-  // 3. Painted "RESTROOMS" Fascia Sign above doors
+  // 3. Painted "RESTROOMS" Fascia Sign mounted prominently on front awning fascia (never clipped by roof)
   const signMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: textures.restroomSignMap,
     emissive: 0xdce8f2,
     emissiveMap: textures.restroomSignMap,
-    emissiveIntensity: 0.22,
+    emissiveIntensity: 0.35,
     roughness: 0.45,
   });
-  const signBoard = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.96, 0.16), signMat);
-  signBoard.position.set(0, 3.24, 2.48);
+  const signBoard = new THREE.Mesh(new THREE.BoxGeometry(6.0, 1.05, 0.16), signMat);
+  signBoard.position.set(0, 4.26, 3.62);
   signBoard.castShadow = true;
   group.add(signBoard);
+  for (const bx of [-2.4, 2.4]) {
+    const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.72, 0.14), darkTrimMat);
+    bracket.position.set(bx, 3.74, 3.55);
+    group.add(bracket);
+  }
 
   // 4. Twin Men & Women Recessed Doors with Frame, Brass Handles, and Colored Plaques
   const doorSpecs: ReadonlyArray<{ x: number; badgeHex: number }> = [

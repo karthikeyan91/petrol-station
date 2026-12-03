@@ -67,15 +67,19 @@ export function createSunsetSkyMaterial(): THREE.ShaderMaterial {
         float moonDisc = smoothstep(0.9988, 0.9994, moonDot) * 1.15 * moonVis;
         vec3 moonCol = vec3(0.78, 0.86, 1.0);
 
-        // Procedural twinkling starfield visible in upper night sky
-        float starMask = smoothstep(0.08, 0.35, h) * smoothstep(0.25, 0.85, uNightFactor);
+        // Procedural pinpoint twinkling starfield visible in upper night sky
+        float starMask = smoothstep(0.04, 0.20, h) * smoothstep(0.25, 0.85, uNightFactor);
         float starGlow = 0.0;
         if (starMask > 0.01) {
-          vec3 grid = floor(dir * 180.0);
+          vec3 scaled = dir * 145.0;
+          vec3 grid = floor(scaled);
+          vec3 local = fract(scaled) - 0.5;
           float rnd = hash31(grid);
-          if (rnd > 0.992) {
-            float twinkle = 0.65 + 0.35 * sin(uTime * (2.0 + rnd * 5.0) + rnd * 90.0);
-            starGlow = ((rnd - 0.992) / 0.008) * twinkle * starMask * 0.95;
+          if (rnd > 0.986) {
+            float d = length(local);
+            float dotStar = smoothstep(0.26, 0.04, d);
+            float twinkle = 0.65 + 0.35 * sin(uTime * (2.2 + rnd * 5.0) + rnd * 90.0);
+            starGlow = dotStar * ((rnd - 0.986) / 0.014) * twinkle * starMask * 1.4;
           }
         }
 

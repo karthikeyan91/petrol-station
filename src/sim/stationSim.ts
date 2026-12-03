@@ -57,12 +57,15 @@ export const STORE_SHELVES: ReadonlyArray<{
   { category: 'parts', label: 'Spare Parts Bench', x: -6.4, z: -17.8 },
 ];
 
-// Customer counter waiting spots inside the store
+// Customer counter waiting spots inside the store (standing right at the front edge of the checkout counter)
 export const COUNTER_SLOTS: ReadonlyArray<{ x: number; z: number }> = [
-  { x: -13.8, z: -14.8 },
-  { x: -11.0, z: -14.8 },
-  { x: -8.2, z: -14.8 },
+  { x: -13.0, z: -15.2 },
+  { x: -11.0, z: -15.2 },
+  { x: -9.0, z: -15.2 },
 ];
+
+// Counter Clerk home station behind the Highway Mart checkout counter (facing south toward customers)
+export const CLERK_HOME = { x: -10.8, z: -16.85 } as const;
 
 export function createInitialStoreItems(): StoreItem[] {
   return [
@@ -359,7 +362,7 @@ export function createInitialStationState(
     vehiclesServed: 0,
     storeSales: 0,
     totalLitersPumped: 0,
-    timeOfDay: 12.5, // Start at natural bright Noon (12:30 PM) with dynamic day-night progression
+    timeOfDay: 22.5, // Start at Night (22:30) with one-click toggle up to bright Noon Day & dynamic 24h cycle
     dayNightCycle: true,
     maintenance: {
       pumpHealth: 88,
@@ -379,6 +382,17 @@ export function createInitialStationState(
       carriedCategory: null,
       nearbyPrompt: null,
       autoWalkTarget: null,
+    },
+    clerk: {
+      x: CLERK_HOME.x,
+      z: CLERK_HOME.z,
+      heading: 0, // Facing south (+Z) across the counter toward customers
+      speed: 0,
+      walkCycle: 0,
+      phase: 'idle',
+      targetCustomerId: null,
+      carriedCategory: null,
+      serveTimer: 0,
     },
     vehicles: [parkedTruck, approachingSedan],
     customers: [initialCustomer],
@@ -463,6 +477,17 @@ export function setTimeOfDay(state: StationState, hour: number): void {
 
 export function setDayNightCycle(state: StationState, enabled: boolean): void {
   state.dayNightCycle = enabled;
+}
+
+/** Toggles instantly between Night (22:30) and crisp bright Noon Day (12:30) */
+export function toggleDayNightMode(state: StationState): 'day' | 'night' {
+  const dn = computeDayNightState(state.timeOfDay);
+  if (dn.nightFactor >= 0.45) {
+    state.timeOfDay = 12.5;
+    return 'day';
+  }
+  state.timeOfDay = 22.5;
+  return 'night';
 }
 
 export function computeSignFlicker(timeSec: number, enabled: boolean): number {
@@ -1575,6 +1600,121 @@ export function stepStationSimulation(
     }
   }
   state.customers = remainingCustomers;
+
+  // 8. Step Store Counter Clerk behind the checkout counter (fetches products from shelves & serves customers)
+  const clerk = state.clerk;
+  const clerkWalkSpeed = 2.85;
+  clerk.speed = 0;
+
+  // Validate current target customer is still waiting and item is in stock
+  let targetCust = clerk.targetCustomerId
+    ? state.customers.find((c) => c.id === clerk.targetCustomerId && c.phase === 'waiting') ?? null
+    : null;
+  if (targetCust) {
+    const item = state.storeItems.find((i) => i.id === targetCust!.requestedItemId);
+    if (!item || item.stock <= 0) {
+      targetCust = null;
+    }
+  }
+  if (!targetCust && clerk.phase !== 'idle') {
+    clerk.phase = 'idle';
+    clerk.targetCustomerId = null;
+    clerk.carriedCategory = null;
+    clerk.serveTimer = 0;
+  }
+
+  if (clerk.phase === 'idle') {
+    // Pick the first waiting customer whose requested item is stocked on the shelves
+    const nextCust = state.customers.find((c) => {
+      if (c.phase !== 'waiting') return false;
+      const item = state.storeItems.find((i) => i.id === c.requestedItemId);
+      return Boolean(item && item.stock > 0);
+    });
+    if (nextCust) {
+      clerk.targetCustomerId = nextCust.id;
+      clerk.phase = 'fetching';
+      clerk.carriedCategory = null;
+      clerk.serveTimer = 0;
+    } else {
+      // Stroll back to home register position behind counter and face south
+      const dx = CLERK_HOME.x - clerk.x;
+      const dz = CLERK_HOME.z - clerk.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 0.08) {
+        const step = Math.min(dist, clerkWalkSpeed * clampedDt);
+        clerk.x += (dx / dist) * step;
+        clerk.z += (dz / dist) * step;
+        clerk.heading = Math.atan2(dx, dz);
+        clerk.speed = clerkWalkSpeed;
+        clerk.walkCycle += step * 2.5;
+      } else {
+        clerk.x = CLERK_HOME.x;
+        clerk.z = CLERK_HOME.z;
+        clerk.heading = steerHeadingToward(clerk.heading, 0, 5.0 * clampedDt);
+      }
+    }
+  } else if (clerk.phase === 'fetching' && targetCust) {
+    const shelf = STORE_SHELVES.find((s) => s.category === targetCust!.requestedCategory) ?? STORE_SHELVES[1];
+    const destX = shelf.x;
+    const destZ = -17.3;
+    const dx = destX - clerk.x;
+    const dz = destZ - clerk.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.22) {
+      clerk.x = destX;
+      clerk.z = destZ;
+      clerk.heading = Math.PI; // briefly face shelf while grabbing product
+      clerk.carriedCategory = targetCust.requestedCategory;
+      clerk.phase = 'returning';
+    } else {
+      const step = Math.min(dist, clerkWalkSpeed * clampedDt);
+      clerk.x += (dx / dist) * step;
+      clerk.z += (dz / dist) * step;
+      clerk.heading = Math.atan2(dx, dz);
+      clerk.speed = clerkWalkSpeed;
+      clerk.walkCycle += step * 2.5;
+    }
+  } else if (clerk.phase === 'returning' && targetCust) {
+    // Walk right behind the counter directly across from the customer
+    const destX = Math.max(-13.0, Math.min(-9.0, targetCust.x));
+    const destZ = CLERK_HOME.z;
+    const dx = destX - clerk.x;
+    const dz = destZ - clerk.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.16) {
+      clerk.x = destX;
+      clerk.z = destZ;
+      clerk.heading = 0; // face south across the counter at the customer
+      clerk.phase = 'serving';
+      clerk.serveTimer = 1.65;
+    } else {
+      const step = Math.min(dist, clerkWalkSpeed * clampedDt);
+      clerk.x += (dx / dist) * step;
+      clerk.z += (dz / dist) * step;
+      clerk.heading = Math.atan2(dx, dz);
+      clerk.speed = clerkWalkSpeed;
+      clerk.walkCycle += step * 2.5;
+    }
+  } else if (clerk.phase === 'serving' && targetCust) {
+    clerk.heading = steerHeadingToward(clerk.heading, 0, 6.0 * clampedDt);
+    clerk.serveTimer -= clampedDt;
+    if (clerk.serveTimer <= 0) {
+      const shelfItem = state.storeItems.find((i) => i.id === targetCust!.requestedItemId);
+      if (shelfItem && shelfItem.stock > 0) {
+        shelfItem.stock -= 1;
+        state.cash = +(state.cash + targetCust.offerPrice).toFixed(2);
+        state.bestCash = Math.max(state.bestCash, state.cash);
+        state.storeSales += 1;
+        targetCust.phase = 'served_leaving';
+        state.activeNotice = `Counter clerk served ${targetCust.name} (${targetCust.requestedItemName}) · +$${targetCust.offerPrice}`;
+        state.noticeTimer = 4.5;
+      }
+      clerk.phase = 'idle';
+      clerk.targetCustomerId = null;
+      clerk.carriedCategory = null;
+      clerk.serveTimer = 0;
+    }
+  }
 
   const phaseAfter = state.gamePhase as GamePhase;
   const gameEnded = phaseAfter === 'victory' || phaseAfter === 'gameover';

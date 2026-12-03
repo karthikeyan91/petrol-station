@@ -3,22 +3,28 @@ import {
   Camera,
   ChevronDown,
   ChevronUp,
+  Clock,
   DoorClosed,
   DoorOpen,
+  Droplets,
   Fuel,
   HardDrive,
   Lightbulb,
+  Moon,
   Package,
   RefreshCw,
   ShoppingBag,
   Sparkles,
   Sun,
+  Sunrise,
+  Sunset,
   Truck,
   UserPlus,
   Wrench,
   Zap,
   Hand,
 } from 'lucide-react';
+import { computeDayNightState } from '../sim/stationSim';
 import type {
   AssetLoaderSnapshot,
   AtmosphereSettings,
@@ -49,6 +55,9 @@ interface ControlDockProps {
   onServicePumps: () => void;
   onServiceSign: () => void;
   onCleanForecourt: () => void;
+  onServiceRestroom: () => void;
+  onSetTimeOfDay: (hour: number) => void;
+  onToggleDayNightCycle: () => void;
   onOpenStore: () => void;
   onTriggerInteract: () => void;
   onCameraPreset: (preset: CameraPresetId) => void;
@@ -61,8 +70,16 @@ const CAMERA_LABELS: ReadonlyArray<{ id: CameraPresetId; label: string }> = [
   { id: 'overview', label: 'Overview' },
   { id: 'pumps', label: 'Pump Island' },
   { id: 'store', label: 'Inside Store' },
+  { id: 'restroom', label: 'Restrooms' },
   { id: 'sign', label: 'Pylon Sign' },
   { id: 'highway', label: 'Highway Low' },
+];
+
+const TIME_PRESETS: ReadonlyArray<{ label: string; hour: number; icon: 'dawn' | 'noon' | 'sunset' | 'night' }> = [
+  { label: 'Dawn', hour: 6.2, icon: 'dawn' },
+  { label: 'Noon', hour: 12.5, icon: 'noon' },
+  { label: 'Sunset', hour: 18.0, icon: 'sunset' },
+  { label: 'Night', hour: 22.8, icon: 'night' },
 ];
 
 const QUALITY_TIERS: ReadonlyArray<{ id: QualityTier; label: string }> = [
@@ -88,6 +105,9 @@ export function ControlDock({
   onServicePumps,
   onServiceSign,
   onCleanForecourt,
+  onServiceRestroom,
+  onSetTimeOfDay,
+  onToggleDayNightCycle,
   onOpenStore,
   onTriggerInteract,
   onCameraPreset,
@@ -95,6 +115,7 @@ export function ControlDock({
   onSwitchZone,
 }: ControlDockProps) {
   const [activeTab, setActiveTab] = useState<DockTab>('upkeep');
+  const dayNight = computeDayNightState(station.timeOfDay);
 
   const bay0Vehicle = station.vehicles.find(
     (v) => v.bayIndex === 0 && (v.phase === 'waiting' || v.phase === 'refueling'),
@@ -327,6 +348,36 @@ export function ControlDock({
                       Sweep
                     </button>
                   </div>
+
+                  {/* Outdoor Restrooms Cleanliness + Service */}
+                  <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#18120e] border border-[#3c2c20]">
+                    <Droplets className="w-3.5 h-3.5 text-[#75b8db] shrink-0" />
+                    <div className="text-xs font-mono-tabular">
+                      <span className="text-[#bfa58c]">Restrooms </span>
+                      <span
+                        className={
+                          station.maintenance.restroomHealth < 65
+                            ? 'text-[#f0836a] font-semibold'
+                            : 'text-[#f5e7d5] font-semibold'
+                        }
+                      >
+                        {Math.round(station.maintenance.restroomHealth)}%
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={station.maintenance.restroomHealth >= 99 || station.cash < 5}
+                      onClick={onServiceRestroom}
+                      aria-label="Clean Outdoor Restrooms"
+                      className={`px-2 py-1 rounded text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                        station.maintenance.restroomHealth < 99 && station.cash >= 5
+                          ? 'bg-[#3e7b9e] hover:bg-[#4e8fb5] text-[#f2f8fc] cursor-pointer'
+                          : 'bg-[#2a2019] text-[#7a6655] cursor-not-allowed'
+                      }`}
+                    >
+                      Clean ($5)
+                    </button>
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -541,31 +592,45 @@ export function ControlDock({
             )}
 
             {activeTab === 'atmosphere' && (
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div className="flex flex-wrap items-center gap-5">
-                  <label className="flex items-center gap-2.5 text-xs text-[#decab5]">
-                    <span className="whitespace-nowrap">Sunset Elevation</span>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-3.5">
+                  <label className="flex items-center gap-2 text-xs text-[#decab5]">
+                    <Clock className="w-3.5 h-3.5 text-[#e69a49]" />
+                    <span className="whitespace-nowrap">Time of Day</span>
                     <input
                       type="range"
-                      min={0.04}
-                      max={0.32}
-                      step={0.01}
-                      value={atmosphere.sunElevation}
-                      onChange={(e) =>
-                        onAtmosphereChange({
-                          ...atmosphere,
-                          sunElevation: parseFloat(e.target.value),
-                        })
-                      }
-                      className="dusk-slider w-24"
+                      min={0}
+                      max={23.9}
+                      step={0.1}
+                      value={station.timeOfDay}
+                      onChange={(e) => onSetTimeOfDay(parseFloat(e.target.value))}
+                      aria-label="Time of Day"
+                      className="dusk-slider w-28"
                     />
-                    <span className="font-mono-tabular text-[11px] text-[#b89f87] w-8">
-                      {Math.round(atmosphere.sunElevation * 100)}°
+                    <span className="font-mono-tabular text-[11px] text-[#f5e6d3] w-24 whitespace-nowrap">
+                      {dayNight.clockText} · {dayNight.phaseLabel}
                     </span>
                   </label>
 
-                  <label className="flex items-center gap-2.5 text-xs text-[#decab5]">
-                    <span className="whitespace-nowrap">Volumetric Fog</span>
+                  <div className="flex items-center gap-1" role="group" aria-label="Time of day presets">
+                    {TIME_PRESETS.map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => onSetTimeOfDay(preset.hour)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium bg-[#271e18] hover:bg-[#3a2c22] border border-[#4a3628] text-[#ead8c5] transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        {preset.icon === 'dawn' && <Sunrise className="w-3 h-3 text-[#f0a862]" />}
+                        {preset.icon === 'noon' && <Sun className="w-3 h-3 text-[#fff2b2]" />}
+                        {preset.icon === 'sunset' && <Sunset className="w-3 h-3 text-[#e8874b]" />}
+                        {preset.icon === 'night' && <Moon className="w-3 h-3 text-[#9bb8e8]" />}
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <label className="flex items-center gap-2 text-xs text-[#decab5]">
+                    <span className="whitespace-nowrap">Fog</span>
                     <input
                       type="range"
                       min={0.35}
@@ -578,12 +643,24 @@ export function ControlDock({
                           fogIntensity: parseFloat(e.target.value),
                         })
                       }
-                      className="dusk-slider w-24"
+                      className="dusk-slider w-16"
                     />
                   </label>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    aria-pressed={station.dayNightCycle}
+                    onClick={onToggleDayNightCycle}
+                    className={`px-2.5 py-1.5 rounded text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer ${
+                      station.dayNightCycle
+                        ? 'bg-[#4f8c54] border-[#6bb571] text-[#0f170f] font-semibold'
+                        : 'bg-[#261d17] border-[#453326] text-[#bfa891]'
+                    }`}
+                  >
+                    Dynamic Cycle
+                  </button>
                   <button
                     type="button"
                     aria-pressed={atmosphere.heatShimmer}
@@ -593,7 +670,7 @@ export function ControlDock({
                         heatShimmer: !atmosphere.heatShimmer,
                       })
                     }
-                    className={`px-3 py-1.5 rounded text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`px-2.5 py-1.5 rounded text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer ${
                       atmosphere.heatShimmer
                         ? 'bg-[#c96a29] border-[#e08543] text-[#17110c] font-semibold'
                         : 'bg-[#261d17] border-[#453326] text-[#bfa891]'
@@ -610,7 +687,7 @@ export function ControlDock({
                         signFlicker: !atmosphere.signFlicker,
                       })
                     }
-                    className={`px-3 py-1.5 rounded text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`px-2.5 py-1.5 rounded text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer ${
                       atmosphere.signFlicker
                         ? 'bg-[#c96a29] border-[#e08543] text-[#17110c] font-semibold'
                         : 'bg-[#261d17] border-[#453326] text-[#bfa891]'

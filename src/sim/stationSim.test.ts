@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   cleanForecourt,
+  computeDayNightState,
   computeSignFlicker,
   createInitialStationState,
   getOutpostHealthScore,
@@ -12,14 +13,20 @@ import {
   refuelPlayerTank,
   restockAllShelves,
   restockStoreItem,
+  RESTROOM_BOUNDS,
   serveStoreCustomer,
   servicePumps,
+  serviceRestroom,
   serviceSignElectrical,
+  setDayNightCycle,
   setRefuelMode,
+  setTimeOfDay,
   spawnRefuelingVehicle,
+  spawnStoreCustomer,
   startRefuelingBay,
   stepStationSimulation,
   STORE_BOUNDS,
+  toggleDayNightMode,
 } from './stationSim';
 
 test('AUTO refuel mode automatically hooks up and refuels parked vehicle without manual click', () => {
@@ -76,15 +83,16 @@ test('walkable attendant enters Highway Mart through open doorway, grabs shelf i
   const state = createInitialStationState('mile44', { gamePhase: 'playing', refuelMode: 'auto' });
   assert.equal(state.player.insideStore, false);
 
-  // Walk player straight north through open doorway (x = -4.2) into store
-  for (let i = 0; i < 25; i++) {
+  // Walk player straight north through open doorway (x = -11.0 on 3x expanded apron) into store
+  for (let i = 0; i < 36; i++) {
     movePlayerAvatar(state, 0, -1, 0.05);
   }
   assert.equal(state.player.insideStore, true, 'walking through open doorway should enter store');
 
-  // Pick up requested item (15W-40 Diesel Oil) from physical oil shelf
+  // Initial store customer uses sequential Customer 1 naming (no regional personal names)
   const initialCustomer = state.customers[0];
   assert.ok(initialCustomer, 'initial store customer should exist');
+  assert.equal(initialCustomer.name, 'Customer 1');
   const oilBefore = state.storeItems.find((i) => i.id === initialCustomer.requestedItemId)!.stock;
 
   const picked = pickupStoreShelfItem(state, initialCustomer.requestedCategory);
@@ -311,4 +319,113 @@ test('cars and trucks turn slowly along smooth curves without abrupt heading sna
     maxTruckDelta <= 0.035,
     `truck heading delta per 50ms tick should stay heavy and smooth (<= 0.035 rad), got ${maxTruckDelta.toFixed(4)}`,
   );
+});
+
+test('customers use sequential Customer 1, 2, 3 naming and outdoor restroom upkeep + collision work', () => {
+  const state = createInitialStationState('mile44', { gamePhase: 'playing' });
+  assert.equal(state.customers[0]?.name, 'Customer 1');
+
+  const c2 = spawnStoreCustomer(state);
+  const c3 = spawnStoreCustomer(state);
+  assert.equal(c2?.name, 'Customer 2');
+  assert.equal(c3?.name, 'Customer 3');
+
+  // Outdoor restroom upkeep restores health to 100% and raises overall outpost health
+  state.maintenance.restroomHealth = 42;
+  const lowScore = getOutpostHealthScore(state);
+  const cashBefore = state.cash;
+  assert.equal(serviceRestroom(state), true);
+  assert.equal(state.maintenance.restroomHealth, 100);
+  assert.equal(state.cash, +(cashBefore - 5).toFixed(2));
+  assert.ok(getOutpostHealthScore(state) > lowScore + 8);
+
+  // Solid collision keeps attendant outside the outdoor restroom walls
+  state.player.x = RESTROOM_BOUNDS.centerX;
+  state.player.z = RESTROOM_BOUNDS.maxZ + 0.9;
+  for (let i = 0; i < 20; i++) {
+    movePlayerAvatar(state, 0, -1, 0.05);
+  }
+  assert.ok(
+    state.player.z >= RESTROOM_BOUNDS.maxZ + 0.35,
+    `player z (${state.player.z.toFixed(2)}) should stop cleanly at restroom front wall`,
+  );
+});
+
+test('dynamic day-night cycle defaults to Night (22:30) and toggles cleanly to Noon Day and back', () => {
+  const state = createInitialStationState('mile44', { gamePhase: 'playing' });
+  assert.equal(state.timeOfDay, 22.5);
+  assert.equal(state.dayNightCycle, true);
+
+  const night = computeDayNightState(state.timeOfDay);
+  assert.equal(night.phaseLabel, 'Night');
+  assert.equal(night.clockText, '22:30');
+  assert.ok(night.nightFactor > 0.95, `Night factor should be > 0.95, got ${night.nightFactor}`);
+  assert.equal(night.daylight, 0);
+
+  // One-click toggle switches cleanly from Night (22:30) -> crisp white Noon Day (12:30)
+  assert.equal(toggleDayNightMode(state), 'day');
+  assert.equal(state.timeOfDay, 12.5);
+  const noon = computeDayNightState(state.timeOfDay);
+  assert.equal(noon.phaseLabel, 'Noon');
+  assert.equal(noon.clockText, '12:30');
+  assert.ok(noon.daylight > 0.95, `Noon daylight should be > 0.95, got ${noon.daylight}`);
+  assert.equal(noon.nightFactor, 0);
+
+  // Toggling again returns cleanly to Night (22:30)
+  assert.equal(toggleDayNightMode(state), 'night');
+  assert.equal(state.timeOfDay, 22.5);
+
+  const sunset = computeDayNightState(18.0);
+  assert.equal(sunset.phaseLabel, 'Sunset');
+  assert.ok(sunset.goldenHour > 0.5, `Sunset goldenHour should be > 0.5, got ${sunset.goldenHour}`);
+
+  // Stepping simulation advances timeOfDay smoothly when dayNightCycle is enabled
+  setTimeOfDay(state, 12.5);
+  const startTime = state.timeOfDay;
+  for (let i = 0; i < 40; i++) {
+    stepStationSimulation(state, 0.05);
+  }
+  assert.ok(state.timeOfDay > startTime, 'timeOfDay should advance while dayNightCycle is enabled');
+
+  // Pausing dynamic cycle holds timeOfDay steady
+  setTimeOfDay(state, 22.0);
+  setDayNightCycle(state, false);
+  for (let i = 0; i < 20; i++) {
+    stepStationSimulation(state, 0.05);
+  }
+  assert.equal(state.timeOfDay, 22.0, 'timeOfDay should stay fixed when dayNightCycle is disabled');
+});
+
+test('store counter clerk stands behind counter, fetches shelf product, and serves waiting customer', () => {
+  const state = createInitialStationState('mile44', { gamePhase: 'playing', refuelMode: 'auto' });
+  // Isolate store clerk behavior from vehicle traffic
+  state.vehicles = [];
+  state.spawnCooldown = 999;
+  state.customerSpawnCooldown = 999;
+
+  assert.ok(state.clerk.z < -16.1, `clerk should stand behind counter (z < -16.1), got ${state.clerk.z}`);
+  assert.equal(state.clerk.phase, 'idle');
+
+  const cust = state.customers[0];
+  assert.ok(cust, 'initial customer should be waiting at counter');
+  const item = state.storeItems.find((i) => i.id === cust.requestedItemId)!;
+  const startStock = item.stock;
+  const startCash = state.cash;
+
+  let sawFetching = false;
+  let sawServing = false;
+  for (let i = 0; i < 200; i++) {
+    stepStationSimulation(state, 0.05);
+    const clerkPhase: string = state.clerk.phase;
+    if (clerkPhase === 'fetching') sawFetching = true;
+    if (clerkPhase === 'serving') sawServing = true;
+    if (cust.phase === 'served_leaving') break;
+  }
+
+  assert.equal(sawFetching, true, 'clerk should walk to shelf to fetch requested item');
+  assert.equal(sawServing, true, 'clerk should return behind counter to serve customer');
+  assert.equal(cust.phase, 'served_leaving', 'customer should leave satisfied after clerk serves them');
+  assert.equal(item.stock, startStock - 1, 'shelf stock should decrease by 1');
+  assert.equal(state.storeSales, 1, 'storeSales should increment when clerk completes sale');
+  assert.equal(state.cash, +(startCash + cust.offerPrice).toFixed(2), 'cash should increase by item price');
 });

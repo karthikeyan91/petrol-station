@@ -91,6 +91,20 @@ export interface PlayerAvatarState {
   autoWalkTarget: { x: number; z: number } | null;
 }
 
+export type ClerkPhase = 'idle' | 'fetching' | 'returning' | 'serving';
+
+export interface CounterClerkState {
+  x: number;
+  z: number;
+  heading: number;
+  speed: number;
+  walkCycle: number;
+  phase: ClerkPhase;
+  targetCustomerId: string | null;
+  carriedCategory: StoreCategory | null;
+  serveTimer: number;
+}
+
 export interface NearbyInteractPrompt {
   kind:
     | 'shelf'
@@ -202,6 +216,7 @@ export interface StationState {
   dayNightCycle: boolean;
   maintenance: StationMaintenance;
   player: PlayerAvatarState;
+  clerk: CounterClerkState;
   vehicles: SimVehicle[];
   customers: StoreCustomer[];
   storeItems: StoreItem[];

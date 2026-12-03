@@ -7,20 +7,27 @@ import {
   DoorClosed,
   DoorOpen,
   Hand,
+  Moon,
   Pause,
   Play,
   RotateCcw,
   ShoppingBag,
+  Sun,
   Trophy,
   Volume2,
   VolumeX,
   Wrench,
+  X,
   Zap,
 } from 'lucide-react';
 import { ControlDock } from './components/ControlDock';
 import { StoreModal } from './components/StoreModal';
 import { PetrolBunkSceneController } from './scene/PetrolBunkScene';
-import { createInitialStationState, getOutpostHealthScore } from './sim/stationSim';
+import {
+  computeDayNightState,
+  createInitialStationState,
+  getOutpostHealthScore,
+} from './sim/stationSim';
 import type {
   AssetLoaderSnapshot,
   AtmosphereSettings,
@@ -35,10 +42,11 @@ import type {
 import { ZONES } from './sim/zones';
 
 const INITIAL_ATMOSPHERE: AtmosphereSettings = {
-  sunElevation: 0.13,
+  sunElevation: 0.72,
   fogIntensity: 1.0,
   heatShimmer: true,
   signFlicker: true,
+  dayNightCycle: true,
   qualityTier: 'auto',
 };
 
@@ -71,6 +79,7 @@ export default function App() {
   const [atmosphere, setAtmosphere] = useState<AtmosphereSettings>(INITIAL_ATMOSPHERE);
   const [loader, setLoader] = useState<AssetLoaderSnapshot>(INITIAL_LOADER);
   const [projectedLabels, setProjectedLabels] = useState<ProjectedLabel[]>([]);
+  const [expandedLabelId, setExpandedLabelId] = useState<string | null>(null);
   const [storeOpen, setStoreOpen] = useState(false);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [muted, setMuted] = useState(true);
@@ -115,6 +124,7 @@ export default function App() {
 
   // Sync key live state attributes onto document.body for testability
   useEffect(() => {
+    const dn = computeDayNightState(station.timeOfDay);
     document.body.dataset.state = station.gamePhase;
     document.body.dataset.mode = station.refuelMode;
     document.body.dataset.insideStore = station.player.insideStore ? 'true' : 'false';
@@ -125,9 +135,22 @@ export default function App() {
     document.body.dataset.storeSales = String(station.storeSales);
     document.body.dataset.storeOpen = storeOpen ? 'true' : 'false';
     document.body.dataset.outpostHealth = String(getOutpostHealthScore(station));
+    document.body.dataset.timeOfDay = dn.clockText;
+    document.body.dataset.dayPhase = dn.phaseLabel;
     const waitingCount = station.vehicles.filter((v) => v.phase === 'waiting').length;
     document.body.dataset.waitingVehicles = String(waitingCount);
   }, [station, storeOpen]);
+
+  // Collapse expanded popup if its target leaves or store modal opens
+  useEffect(() => {
+    if (storeOpen) {
+      setExpandedLabelId(null);
+      return;
+    }
+    if (expandedLabelId && !projectedLabels.some((l) => l.id === expandedLabelId)) {
+      setExpandedLabelId(null);
+    }
+  }, [projectedLabels, expandedLabelId, storeOpen]);
 
   // Global keyboard shortcuts
   useEffect(() => {
@@ -158,6 +181,8 @@ export default function App() {
       } else if (key === 'm') {
         const nextMuted = controllerRef.current?.toggleMute() ?? true;
         setMuted(nextMuted);
+      } else if (key === 'n') {
+        controllerRef.current?.toggleDayNight();
       } else if (key === 'r') {
         controllerRef.current?.setCameraPreset('follow');
       }
@@ -205,9 +230,26 @@ export default function App() {
     } else if (label.actionKind === 'bay') {
       controllerRef.current?.triggerRefuelBay(Number(label.actionId));
     }
+    setExpandedLabelId(null);
+  }, []);
+
+  const handleSetTimeOfDay = useCallback((hour: number) => {
+    controllerRef.current?.setTimeOfDay(hour);
+  }, []);
+
+  const handleToggleDayNightCycle = useCallback(() => {
+    const nextEnabled = !station.dayNightCycle;
+    setAtmosphere((prev) => ({ ...prev, dayNightCycle: nextEnabled }));
+    controllerRef.current?.setDayNightCycle(nextEnabled);
+  }, [station.dayNightCycle]);
+
+  const handleToggleDayNight = useCallback(() => {
+    controllerRef.current?.toggleDayNight();
   }, []);
 
   const activeZoneCfg = ZONES[station.activeZone];
+  const dayNight = computeDayNightState(station.timeOfDay);
+  const isNight = dayNight.nightFactor >= 0.45;
   const totalServed = station.vehiclesServed + station.storeSales;
   const outpostHealth = getOutpostHealthScore(station);
   const waitingCustomersCount = station.customers.filter(
@@ -230,9 +272,9 @@ export default function App() {
               Duskline Petrol Bunk
             </h1>
             <p className="mt-3 text-sm text-[#cbb59d] leading-relaxed">
-              Look after a quiet dusk petrol bunk and Highway Mart. Travelers refuel and
-              self-pay if you are busy—keep the pumps tuned, neon sign steady, apron swept,
-              tanks topped up, and shelves stocked.
+              Look after a spacious rural highway petrol bunk, Highway Mart, and roadside
+              restrooms from bright Noon daylight into starry night. Keep the pumps tuned,
+              sign steady, restrooms clean, and shelves stocked.
             </p>
 
             {/* Starting Refueling Mode Selector */}
@@ -299,10 +341,11 @@ export default function App() {
       {/* LIVE PLAYING HUD OVERLAY */}
       {station.gamePhase !== 'title' && (
         <div className="fixed inset-0 z-10 pointer-events-none">
-          {/* Projected 3D Diegetic World Labels (waiting customers, shelves, parked bays) */}
+          {/* Projected 3D Diegetic World Markers: compact '!' badges by default, expanding into interactive cards on click */}
           {station.gamePhase === 'playing' && !storeOpen && (
             <div className="fixed inset-0 pointer-events-none overflow-hidden">
               {projectedLabels.map((lbl) => {
+                const isExpanded = expandedLabelId === lbl.id;
                 const clickable = Boolean(lbl.actionKind && lbl.actionId);
                 const borderCol =
                   lbl.tone === 'red'
@@ -312,6 +355,14 @@ export default function App() {
                       : lbl.tone === 'amber'
                         ? 'border-[#e39644]'
                         : 'border-[#7a6452]';
+                const badgeBg =
+                  lbl.tone === 'red'
+                    ? 'bg-[#c94a36] text-[#fff8f0]'
+                    : lbl.tone === 'green'
+                      ? 'bg-[#4f8c54] text-[#f4fff5]'
+                      : lbl.tone === 'amber'
+                        ? 'bg-[#e39644] text-[#17100b]'
+                        : 'bg-[#3d3026] text-[#f5e7d5]';
                 const barCol =
                   lbl.tone === 'red'
                     ? 'bg-[#e35d46]'
@@ -320,51 +371,101 @@ export default function App() {
                       : lbl.tone === 'amber'
                         ? 'bg-[#eba046]'
                         : 'bg-[#b3987d]';
+                const actionLabel =
+                  lbl.actionKind === 'customer'
+                    ? 'Serve Customer'
+                    : lbl.actionKind === 'bay'
+                      ? 'Refuel Bay'
+                      : lbl.actionKind === 'shelf'
+                        ? 'Pick Up'
+                        : null;
+
+                if (!isExpanded) {
+                  return (
+                    <button
+                      key={lbl.id}
+                      type="button"
+                      onClick={() => setExpandedLabelId(lbl.id)}
+                      aria-label={`Inspect ${lbl.title}`}
+                      title={lbl.title}
+                      style={{
+                        left: `${Math.round(lbl.x)}px`,
+                        top: `${Math.round(lbl.y)}px`,
+                        transform: 'translate(-50%, -100%)',
+                      }}
+                      className={`absolute pointer-events-auto w-7 h-7 rounded-full border-2 ${borderCol} ${badgeBg} flex items-center justify-center text-sm font-extrabold shadow-lg hover:scale-110 transition-transform cursor-pointer`}
+                    >
+                      !
+                    </button>
+                  );
+                }
 
                 return (
-                  <button
+                  <div
                     key={lbl.id}
-                    type="button"
-                    disabled={!clickable}
-                    onClick={() => handleLabelClick(lbl)}
                     style={{
                       left: `${Math.round(lbl.x)}px`,
                       top: `${Math.round(lbl.y)}px`,
                       transform: 'translate(-50%, -100%)',
                     }}
-                    className={`absolute px-2.5 py-1.5 rounded bg-[rgba(20,15,12,0.9)] border ${borderCol} text-left shadow-lg transition-transform ${
-                      clickable
-                        ? 'pointer-events-auto hover:scale-105 cursor-pointer'
-                        : 'pointer-events-none'
-                    }`}
+                    className={`absolute z-20 pointer-events-auto min-w-[200px] max-w-[260px] px-3 py-2 rounded-md bg-[rgba(20,15,12,0.95)] border ${borderCol} text-left shadow-xl`}
                   >
-                    <div className="text-[11px] font-semibold text-[#f8ead7] whitespace-nowrap leading-tight">
-                      {lbl.title}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="text-xs font-semibold text-[#f8ead7] leading-tight">
+                        {lbl.title}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedLabelId(null)}
+                        aria-label="Collapse popup"
+                        className="p-0.5 rounded text-[#bfa58c] hover:text-[#fff3e2] hover:bg-[#33261d] cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
                     </div>
-                    <div className="text-[10px] text-[#d4bea7] whitespace-nowrap leading-tight mt-0.5">
+                    <div className="text-[11px] text-[#d4bea7] leading-snug mt-1">
                       {lbl.subtitle}
                     </div>
                     {lbl.tone !== 'neutral' && (
-                      <div className="mt-1 w-full h-1 bg-[#33261d] rounded overflow-hidden">
+                      <div className="mt-1.5 w-full h-1.5 bg-[#33261d] rounded overflow-hidden">
                         <div
                           className={`h-full ${barCol} origin-left`}
-                          style={{ width: `${Math.round(Math.max(4, Math.min(100, lbl.progress * 100)))}%` }}
+                          style={{
+                            width: `${Math.round(Math.max(4, Math.min(100, lbl.progress * 100)))}%`,
+                          }}
                         />
                       </div>
                     )}
-                  </button>
+                    {clickable && actionLabel && (
+                      <button
+                        type="button"
+                        onClick={() => handleLabelClick(lbl)}
+                        className="mt-2 w-full py-1 px-2.5 rounded bg-[#d97730] hover:bg-[#e6843c] text-[#17100b] text-[11px] font-bold transition-colors cursor-pointer"
+                      >
+                        {actionLabel}
+                      </button>
+                    )}
+                  </div>
                 );
               })}
             </div>
           )}
 
-          {/* Top-Left Compact Outpost Condition Bar */}
+          {/* Top-Left Compact Outpost Condition & Live Day-Night Clock Bar */}
           <div className="absolute top-3.5 left-4 pointer-events-auto">
             <div className="px-3.5 py-2.5 rounded-md bg-[rgba(20,15,12,0.9)] border border-[#4a3526]">
               <div className="flex items-center gap-3">
                 <h1 className="font-display text-lg font-bold tracking-wide text-[#f7e8d4] leading-none">
                   Duskline · {activeZoneCfg.highwayMarker}
                 </h1>
+                <span className="inline-flex items-center gap-1 text-xs font-mono-tabular font-semibold text-[#f3e6d0]">
+                  {dayNight.nightFactor > 0.5 ? (
+                    <Moon className="w-3.5 h-3.5 text-[#9bb8e8]" />
+                  ) : (
+                    <Sun className="w-3.5 h-3.5 text-[#ffe899]" />
+                  )}
+                  {dayNight.clockText} · {dayNight.phaseLabel}
+                </span>
                 <span
                   className={`inline-flex items-center gap-1 text-xs font-mono-tabular font-semibold ${
                     outpostHealth < 60
@@ -387,6 +488,10 @@ export default function App() {
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>
+                  Restrooms <strong className="text-[#f7e8d4]">{Math.round(station.maintenance.restroomHealth)}%</strong>
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
                   Served <strong className="text-[#f7e8d4]">{totalServed}</strong>
                 </span>
                 <span aria-hidden="true">·</span>
@@ -397,6 +502,31 @@ export default function App() {
 
           {/* Top-Right Compact Primary Action Controls */}
           <div className="absolute top-3.5 right-4 flex items-center gap-1.5 pointer-events-auto">
+            {/* One-Click Night / Day Switch */}
+            <button
+              type="button"
+              onClick={handleToggleDayNight}
+              aria-label={isNight ? 'Switch to Daytime' : 'Switch to Nighttime'}
+              title="Toggle Day / Night (N)"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-md border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                isNight
+                  ? 'bg-[#1a2438] hover:bg-[#24324d] border-[#4f6d9e] text-[#dce9ff]'
+                  : 'bg-[#3b2f1c] hover:bg-[#4d3d24] border-[#c99b44] text-[#fff4d6]'
+              }`}
+            >
+              {isNight ? (
+                <>
+                  <Sun className="w-3.5 h-3.5 text-[#ffe484]" />
+                  Switch to Day
+                </>
+              ) : (
+                <>
+                  <Moon className="w-3.5 h-3.5 text-[#9bb8e8]" />
+                  Switch to Night
+                </>
+              )}
+            </button>
+
             {/* Instant Auto / Manual Refuel Mode Switch */}
             <button
               type="button"
@@ -509,6 +639,9 @@ export default function App() {
             onServicePumps={() => controllerRef.current?.triggerServicePumps()}
             onServiceSign={() => controllerRef.current?.triggerServiceSign()}
             onCleanForecourt={() => controllerRef.current?.triggerCleanForecourt()}
+            onServiceRestroom={() => controllerRef.current?.triggerServiceRestroom()}
+            onSetTimeOfDay={handleSetTimeOfDay}
+            onToggleDayNightCycle={handleToggleDayNightCycle}
             onOpenStore={() => setStoreOpen(true)}
             onTriggerInteract={() => controllerRef.current?.triggerInteract()}
             onCameraPreset={handleCameraPreset}
